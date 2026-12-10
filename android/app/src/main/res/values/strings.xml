@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ніка Плейстрім</string>
+    <string name="upd_norepo">У цій збірці немає адреси оновлень.</string>
+    <string name="upd_checking">Перевіряю оновлення…</string>
+    <string name="upd_none" formatted="true">Оновлень немає. У вас остання збірка %1$d.</string>
+    <string name="upd_found" formatted="true">Знайдено збірку %1$d. Завантажую…</string>
+    <string name="upd_installing" formatted="true">Встановлюю збірку %1$d. Підтвердіть встановлення.</string>
+    <string name="upd_fail" formatted="true">Оновлення не вдалося: %1$s</string>
+    <string name="upd_allow">Дозвольте Ніці Плейстрім встановлювати застосунки, потім ще раз перевірте оновлення.</string>
+    <string name="sc_voice">Голосовий пошук</string>
+    <string name="sc_play">Грати або пауза</string>
+    <string name="sc_back">Назад 10 секунд</string>
+    <string name="sc_fwd">Вперед 10 секунд</string>
+    <string name="sc_next">Наступний ролик</string>
+    <string name="sc_prev">Попередній ролик</string>
+    <string name="sc_full">На весь екран або згорнути</string>
+    <string name="sc_pip">Маленьке вікно</string>
+    <string name="sc_repeat">Повтор</string>
+    <string name="sc_info">Що грає</string>
+</resources>

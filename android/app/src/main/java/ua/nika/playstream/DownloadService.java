@@ -1,0 +1,484 @@
+package ua.nika.playstream;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
+import android.widget.Toast;
+
+import androidx.core.app.NotificationCompat;
+
+import org.schabi.newpipe.extractor.stream.AudioStream;
+import org.schabi.newpipe.extractor.stream.Stream;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.VideoStream;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Завантаження у фоні: відео MP4, звук M4A, Opus або MP3. Файли — у Download/Ніка Плейстрім.
+ * Відсотки — у сповіщенні і в «Бібліотека → Завантажене».
+ */
+public class DownloadService extends Service {
+    static final String CH = "downloads";
+    private static final int NOTIF = 4100;
+    static final String FOLDER = "Ніка Плейстрім";
+    private static final long CHUNK = 4L * 1024 * 1024;
+
+    /** Що зараз завантажується (для списку «Завантажене»). */
+    static final List<String> active = new ArrayList<>();
+    static volatile String progress = "";
+
+    private final ExecutorService one = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private int jobs = 0;
+
+    static void start(Context c, Item it, boolean video) {
+        Intent i = new Intent(c, DownloadService.class)
+                .putExtra("url", it.url).putExtra("title", it.title)
+                .putExtra("channel", it.channel).putExtra("curl", it.channelUrl)
+                .putExtra("dur", it.dur).putExtra("video", video);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+        else c.startService(i);
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        ensureChannel(this);
+        Notification n = note("Готуюсь до завантаження", -1);
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIF, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIF, n);
+        }
+        if (intent == null) {
+            if (jobs == 0) stopSelf();
+            return START_NOT_STICKY;
+        }
+        Item it = Item.video(intent.getStringExtra("url"), intent.getStringExtra("title"),
+                intent.getStringExtra("channel"), intent.getStringExtra("curl"), intent.getLongExtra("dur", -1));
+        boolean video = intent.getBooleanExtra("video", false);
+        jobs++;
+        synchronized (active) {
+            active.add(it.title);
+        }
+        one.execute(() -> {
+            try {
+                run(it, video);
+            } catch (Throwable e) {
+                Journal.add(this, "завантаження: помилка " + it.url + " " + e);
+                tell("Не вдалося завантажити: " + it.title + ". " + Yt.why(e));
+            } finally {
+                synchronized (active) {
+                    active.remove(it.title);
+                }
+                progress = "";
+                main.post(() -> {
+                    jobs--;
+                    if (jobs <= 0) {
+                        stopForeground(true);
+                        stopSelf();
+                    }
+                });
+            }
+        });
+        return START_NOT_STICKY;
+    }
+
+    static void ensureChannel(Context c) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (nm != null && nm.getNotificationChannel(CH) == null) {
+                nm.createNotificationChannel(new NotificationChannel(CH, "Завантаження", NotificationManager.IMPORTANCE_LOW));
+            }
+        }
+    }
+
+    private Notification note(String text, int pct) {
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, CH)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Ніка Плейстрім: завантаження")
+                .setContentText(text)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true);
+        if (pct >= 0) b.setProgress(100, pct, false);
+        return b.build();
+    }
+
+    private long lastNote = 0;
+
+    private void show(String title, int pct) {
+        progress = title + ", " + pct + " відсотків";
+        long now = System.currentTimeMillis();
+        if (now - lastNote < 1000 && pct < 100) return;
+        lastNote = now;
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        nm.notify(NOTIF, note(title + " — " + pct + "%", pct));
+    }
+
+    private void tell(String text) {
+        main.post(() -> {
+            Engine.say(text);
+            if (Engine.ui == null) Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    // ---------- Сама робота ----------
+
+    private void run(Item it, boolean video) throws Exception {
+        Yt.init(this);
+        tell("Завантажую " + (video ? "відео" : "звук") + ": " + it.title);
+        StreamInfo s = Yt.stream(it.url);
+        String base = safeName(s.getName());
+        File tmp = getCacheDir();
+        List<File> temps = new ArrayList<>();
+        try {
+            if (video) {
+                int maxH = Math.min(1080, Yt.wantedHeight(Cfg.vq(this)));
+                VideoStream v = Yt.videoOnly(s, maxH, true);
+                AudioStream a = Yt.audio(s, 2, org.schabi.newpipe.extractor.MediaFormat.M4A);
+                Out out = create(base + ".mp4", "video/mp4", true);
+                if (v != null && a != null) {
+                    File fv = new File(tmp, "dl-v.tmp"), fa = new File(tmp, "dl-a.tmp");
+                    temps.add(fv);
+                    temps.add(fa);
+                    fetch(v, fv, it.title, 0, 85);
+                    fetch(a, fa, it.title, 85, 98);
+                    mux(new File[]{fv, fa}, out, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                } else {
+                    VideoStream m = Yt.muxed(s, maxH);
+                    if (m == null) throw new IllegalStateException("Немає відео у форматі MP4");
+                    File f = new File(tmp, "dl-m.tmp");
+                    temps.add(f);
+                    fetch(m, f, it.title, 0, 98);
+                    copy(f, out);
+                }
+                done(out, it, s);
+                return;
+            }
+            String fmt = Cfg.dlFmt(this);
+            if ("mp3".equals(fmt) && !Mp3.available()) {
+                tell("MP3 у цій збірці недоступний, зберігаю як M4A.");
+                fmt = "m4a";
+            }
+            if ("opus".equals(fmt)) {
+                AudioStream a = Yt.audio(s, 2, org.schabi.newpipe.extractor.MediaFormat.WEBMA_OPUS);
+                if (a == null) throw new IllegalStateException("Немає звуку Opus");
+                File f = new File(tmp, "dl-a.tmp");
+                temps.add(f);
+                fetch(a, f, it.title, 0, 97);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Out out = create(base + ".opus", "audio/ogg", false);
+                    mux(new File[]{f}, out, MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG);
+                    done(out, it, s);
+                } else {
+                    Out out = create(base + ".webm", "audio/webm", false);
+                    copy(f, out);
+                    done(out, it, s);
+                }
+                return;
+            }
+            AudioStream a = Yt.audio(s, 2, org.schabi.newpipe.extractor.MediaFormat.M4A);
+            if (a == null) a = Yt.audio(s, 2, null);
+            if (a == null) throw new IllegalStateException("У ролика немає звуку");
+            File f = new File(tmp, "dl-a.tmp");
+            temps.add(f);
+            if ("mp3".equals(fmt)) {
+                fetch(a, f, it.title, 0, 60);
+                Out out = create(base + ".mp3", "audio/mpeg", false);
+                toMp3(f, out, it.title);
+                done(out, it, s);
+            } else {
+                fetch(a, f, it.title, 0, 97);
+                Out out = create(base + ".m4a", "audio/mp4", false);
+                mux(new File[]{f}, out, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                done(out, it, s);
+            }
+        } finally {
+            for (File f : temps) f.delete();
+        }
+    }
+
+    private static String safeName(String n) {
+        String s = n == null ? "ролик" : n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        if (s.length() > 90) s = s.substring(0, 90).trim();
+        return s.isEmpty() ? "ролик" : s;
+    }
+
+    /** Завантажити потік частинами (Range), щоб YouTube не обмежував швидкість. */
+    private void fetch(Stream st, File to, String title, int from, int till) throws Exception {
+        String url = st.getContent();
+        String ua = Yt.userAgentFor(url);
+        long total = -1, done = 0;
+        try (OutputStream o = new FileOutputStream(to)) {
+            while (true) {
+                long end = done + CHUNK - 1;
+                if (total > 0 && end >= total) end = total - 1;
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                try {
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    c.setRequestProperty("User-Agent", ua);
+                    c.setRequestProperty("Range", "bytes=" + done + "-" + end);
+                    int code = c.getResponseCode();
+                    if (code == 416) break;
+                    if (code != 200 && code != 206) throw new IllegalStateException("HTTP " + code);
+                    if (total < 0) {
+                        String cr = c.getHeaderField("Content-Range");
+                        if (cr != null && cr.contains("/")) {
+                            try {
+                                total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim());
+                            } catch (NumberFormatException ignored) { }
+                        }
+                        if (code == 200) total = c.getContentLengthLong();
+                    }
+                    long got = 0;
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) {
+                            o.write(buf, 0, r);
+                            got += r;
+                            done += r;
+                            if (total > 0) show(title, from + (int) ((till - from) * done / total));
+                        }
+                    }
+                    if (code == 200 || got == 0) break;
+                    if (total > 0 && done >= total) break;
+                    if (total <= 0 && got < CHUNK) break;
+                } finally {
+                    c.disconnect();
+                }
+            }
+        }
+        if (to.length() == 0) throw new IllegalStateException("Порожній файл");
+    }
+
+    /** Файл у Download/Ніка Плейстрім. */
+    private static final class Out {
+        Uri uri;
+        File file;
+    }
+
+    private Out create(String name, String mime, boolean video) throws Exception {
+        Out o = new Out();
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, mime);
+            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
+            v.put(MediaStore.Downloads.IS_PENDING, 1);
+            o.uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (o.uri == null) throw new IllegalStateException("Не вдалося створити файл у теці Download");
+        } else {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER);
+            if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Немає доступу до теки Download");
+            File f = new File(dir, name);
+            int n = 2;
+            String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
+            String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')) : "";
+            while (f.exists()) f = new File(dir, stem + " " + (n++) + ext);
+            o.file = f;
+            o.uri = Uri.fromFile(f);
+        }
+        return o;
+    }
+
+    private ParcelFileDescriptor openFd(Out o) throws Exception {
+        if (o.file != null) {
+            return ParcelFileDescriptor.open(o.file, ParcelFileDescriptor.MODE_READ_WRITE
+                    | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
+        }
+        return getContentResolver().openFileDescriptor(o.uri, "rw");
+    }
+
+    private OutputStream openOut(Out o) throws Exception {
+        if (o.file != null) return new FileOutputStream(o.file);
+        return getContentResolver().openOutputStream(o.uri, "w");
+    }
+
+    private void copy(File f, Out out) throws Exception {
+        try (InputStream in = new java.io.FileInputStream(f); OutputStream o = openOut(out)) {
+            byte[] buf = new byte[65536];
+            int r;
+            while ((r = in.read(buf)) > 0) o.write(buf, 0, r);
+        }
+    }
+
+    /** Перепакувати доріжки (без перекодування) у MP4 або OGG. */
+    private void mux(File[] inputs, Out out, int format) throws Exception {
+        try (ParcelFileDescriptor pfd = openFd(out)) {
+            MediaMuxer m = new MediaMuxer(pfd.getFileDescriptor(), format);
+            List<MediaExtractor> ex = new ArrayList<>();
+            List<int[]> map = new ArrayList<>();
+            try {
+                for (File f : inputs) {
+                    MediaExtractor e = new MediaExtractor();
+                    e.setDataSource(f.getPath());
+                    for (int t = 0; t < e.getTrackCount(); t++) {
+                        MediaFormat mf = e.getTrackFormat(t);
+                        String mime = mf.getString(MediaFormat.KEY_MIME);
+                        if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("video/"))) continue;
+                        e.selectTrack(t);
+                        map.add(new int[]{ex.size(), t, m.addTrack(mf)});
+                        break;
+                    }
+                    ex.add(e);
+                }
+                m.start();
+                ByteBuffer buf = ByteBuffer.allocateDirect(4 * 1024 * 1024);
+                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                for (int[] tr : map) {
+                    MediaExtractor e = ex.get(tr[0]);
+                    while (true) {
+                        buf.clear();
+                        int size = e.readSampleData(buf, 0);
+                        if (size < 0) break;
+                        info.offset = 0;
+                        info.size = size;
+                        info.presentationTimeUs = e.getSampleTime();
+                        info.flags = (e.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                        m.writeSampleData(tr[2], buf, info);
+                        e.advance();
+                    }
+                }
+                m.stop();
+            } finally {
+                m.release();
+                for (MediaExtractor e : ex) e.release();
+            }
+        }
+    }
+
+    /** Розпакувати звук і закодувати в MP3 (LAME), 192 кбіт/с. */
+    private void toMp3(File in, Out out, String title) throws Exception {
+        MediaExtractor e = new MediaExtractor();
+        e.setDataSource(in.getPath());
+        int track = -1;
+        MediaFormat f = null;
+        for (int t = 0; t < e.getTrackCount(); t++) {
+            MediaFormat mf = e.getTrackFormat(t);
+            String mime = mf.getString(MediaFormat.KEY_MIME);
+            if (mime != null && mime.startsWith("audio/")) {
+                track = t;
+                f = mf;
+                break;
+            }
+        }
+        if (track < 0) throw new IllegalStateException("Немає звукової доріжки");
+        e.selectTrack(track);
+        long durUs = f.containsKey(MediaFormat.KEY_DURATION) ? f.getLong(MediaFormat.KEY_DURATION) : 0;
+        MediaCodec dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
+        dec.configure(f, null, null, 0);
+        dec.start();
+        int rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE), ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+        long lame = 0;
+        byte[] mp3 = new byte[1024 * 1024];
+        try (OutputStream o = openOut(out)) {
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            boolean inDone = false, outDone = false;
+            while (!outDone) {
+                if (!inDone) {
+                    int ii = dec.dequeueInputBuffer(10000);
+                    if (ii >= 0) {
+                        ByteBuffer b = dec.getInputBuffer(ii);
+                        int size = e.readSampleData(b, 0);
+                        if (size < 0) {
+                            dec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inDone = true;
+                        } else {
+                            dec.queueInputBuffer(ii, 0, size, e.getSampleTime(), 0);
+                            e.advance();
+                        }
+                    }
+                }
+                int oi = dec.dequeueOutputBuffer(info, 10000);
+                if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat of = dec.getOutputFormat();
+                    rate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                } else if (oi >= 0) {
+                    if (info.size > 0) {
+                        if (lame == 0) {
+                            if (ch > 2) ch = 2;
+                            lame = Mp3.init(rate, ch, ch == 1 ? 128 : 192);
+                            if (lame == 0) throw new IllegalStateException("LAME не запустився");
+                        }
+                        ByteBuffer b = dec.getOutputBuffer(oi);
+                        b.position(info.offset);
+                        b.limit(info.offset + info.size);
+                        short[] pcm = new short[info.size / 2];
+                        b.order(ByteOrder.nativeOrder()).asShortBuffer().get(pcm);
+                        int frames = pcm.length / Math.max(1, ch);
+                        int need = (int) (1.25 * frames + 7200);
+                        if (mp3.length < need) mp3 = new byte[need];
+                        int n = Mp3.encode(lame, ch, pcm, frames, mp3);
+                        if (n > 0) o.write(mp3, 0, n);
+                        if (durUs > 0) show(title, 60 + (int) (39 * Math.min(1.0, info.presentationTimeUs / (double) durUs)));
+                    }
+                    dec.releaseOutputBuffer(oi, false);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
+                }
+            }
+            if (lame != 0) {
+                int n = Mp3.flush(lame, mp3);
+                if (n > 0) o.write(mp3, 0, n);
+            }
+        } finally {
+            if (lame != 0) Mp3.close(lame);
+            dec.stop();
+            dec.release();
+            e.release();
+        }
+    }
+
+    private void done(Out out, Item it, StreamInfo s) {
+        if (Build.VERSION.SDK_INT >= 29 && out.file == null) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.IS_PENDING, 0);
+            ContentResolver r = getContentResolver();
+            r.update(out.uri, v, null, null);
+        }
+        Item f = Item.video(it.url, s.getName(), s.getUploaderName(), s.getUploaderUrl(), s.getDuration());
+        f.kind = Item.FILE;
+        f.extra = out.uri.toString();
+        f.time = System.currentTimeMillis();
+        Library.addFirst(this, Library.DOWNLOADS, f, 0);
+        show(it.title, 100);
+        Journal.add(this, "завантажено: " + f.title + " → " + f.extra);
+        tell("Завантажено: " + f.title + ". Файл у теці Download, " + FOLDER + ".");
+    }
+}
