@@ -1,0 +1,188 @@
+package ua.nika.playstream;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Переклад назв роликів мовою програми (перекладач Google через інтернет, без ключа).
+ * Увесь список — одним запитом; переклади зберігаються на телефоні. Якщо не вдалося — лишається оригінал.
+ */
+final class Translate {
+    static final String PREF = "translate";
+    private static final int MAX_CHARS = 2500;
+    private static final int MAX_CACHE = 6000;
+
+    private static JSONObject cache;
+    private static boolean dirty = false;
+
+    private Translate() { }
+
+    static boolean on(Context c) {
+        return Cfg.p(c).getBoolean(PREF, true);
+    }
+
+    private static File file(Context c) {
+        return new File(c.getApplicationContext().getFilesDir(), "translate-cache.json");
+    }
+
+    private static synchronized JSONObject cache(Context c) {
+        if (cache == null) {
+            File f = file(c);
+            try (InputStream in = new FileInputStream(f)) {
+                cache = new JSONObject(NpDownloader.read(in));
+            } catch (Exception e) {
+                cache = new JSONObject();
+            }
+        }
+        return cache;
+    }
+
+    private static synchronized void save(Context c) {
+        if (!dirty || cache == null) return;
+        if (cache.length() > MAX_CACHE) cache = new JSONObject();
+        try (OutputStream o = new FileOutputStream(file(c))) {
+            o.write(cache.toString().getBytes(StandardCharsets.UTF_8));
+            dirty = false;
+        } catch (Exception ignored) { }
+    }
+
+    /** Перекласти назви (викликати не з головного потоку). Повертає той самий список. */
+    static List<Item> apply(Context c, List<Item> items) {
+        if (items == null || items.isEmpty() || !on(c)) return items;
+        String tl = L.lang();
+        JSONObject cc = cache(c);
+        List<Item> todo = new ArrayList<>();
+        for (Item it : items) {
+            if (it.kind != Item.VIDEO || !it.orig.isEmpty() || it.title.isEmpty()) continue;
+            String key = tl + "|" + it.title;
+            String have;
+            synchronized (Translate.class) {
+                have = cc.optString(key, null);
+            }
+            if (have != null) set(it, have);
+            else todo.add(it);
+        }
+        if (todo.isEmpty()) return items;
+        try {
+            int from = 0;
+            while (from < todo.size()) {
+                int to = from, chars = 0;
+                while (to < todo.size() && (to == from || chars + todo.get(to).title.length() < MAX_CHARS)) {
+                    chars += todo.get(to).title.length() + 1;
+                    to++;
+                }
+                List<Item> part = todo.subList(from, to);
+                List<String> src = new ArrayList<>();
+                for (Item it : part) src.add(it.title.replace('\n', ' ').replace('\r', ' '));
+                List<String> res = batch(src, tl);
+                if (res == null) {
+                    res = new ArrayList<>();
+                    for (String s : src) res.add(one(s, tl));
+                }
+                for (int k = 0; k < part.size(); k++) {
+                    String tr = res.get(k);
+                    Item it = part.get(k);
+                    synchronized (Translate.class) {
+                        try {
+                            cc.put(tl + "|" + it.title, tr);
+                            dirty = true;
+                        } catch (Exception ignored) { }
+                    }
+                    set(it, tr);
+                }
+                from = to;
+            }
+        } catch (Exception e) {
+            Journal.add(c, "переклад назв: " + e);
+        }
+        save(c);
+        return items;
+    }
+
+    private static void set(Item it, String tr) {
+        if (tr == null) return;
+        tr = tr.trim();
+        if (tr.isEmpty() || tr.equalsIgnoreCase(it.title.trim())) return;
+        it.orig = it.title;
+        it.title = tr;
+    }
+
+    /** Кілька рядків одним запитом; null — якщо кількість рядків не збіглася. */
+    private static List<String> batch(List<String> lines, String tl) throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (String s : lines) {
+            if (b.length() > 0) b.append('\n');
+            b.append(s);
+        }
+        String out = request(b.toString(), tl);
+        String[] parts = out.split("\n", -1);
+        if (parts.length != lines.size()) return null;
+        List<String> r = new ArrayList<>();
+        for (String p : parts) r.add(p);
+        return r;
+    }
+
+    private static String one(String s, String tl) {
+        try {
+            return request(s, tl).replace('\n', ' ');
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    private static String request(String text, String tl) throws Exception {
+        byte[] body = ("q=" + URLEncoder.encode(text, "UTF-8")).getBytes(StandardCharsets.UTF_8);
+        HttpURLConnection c = (HttpURLConnection) new URL(
+                "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" + tl + "&dt=t").openConnection();
+        String resp;
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setDoOutput(true);
+            c.setRequestProperty("User-Agent", NpDownloader.USER_AGENT);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8");
+            try (OutputStream o = c.getOutputStream()) {
+                o.write(body);
+            }
+            int code = c.getResponseCode();
+            if (code != 200) throw new IllegalStateException("translate HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                resp = NpDownloader.read(in);
+            }
+        } finally {
+            c.disconnect();
+        }
+        JSONArray root = new JSONArray(resp);
+        JSONArray segs = root.getJSONArray(0);
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < segs.length(); k++) {
+            JSONArray seg = segs.optJSONArray(k);
+            if (seg != null && !seg.isNull(0)) b.append(seg.optString(0, ""));
+        }
+        return b.toString();
+    }
+
+    /** Мову змінено — старі переклади іншою мовою не заважають (ключ містить мову). */
+    static void clear(Context c) {
+        synchronized (Translate.class) {
+            cache = new JSONObject();
+            dirty = true;
+        }
+        save(c);
+    }
+}
