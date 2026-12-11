@@ -1,0 +1,2148 @@
+package ua.nika.playstream;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.PictureInPictureParams;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognizerIntent;
+import android.text.InputType;
+import android.util.Rational;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AbsListView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.core.view.ViewCompat;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+
+/** Головне вікно: вкладки зверху, список роликів посередині, керування знизу. */
+public class MainActivity extends Activity implements Engine.Ui {
+    private static final int T_HOME = 0, T_DISCOVER = 1, T_SUBS = 2, T_LIB = 3, T_SET = 4;
+    private static final String[] TABS = {"Головна", "Домашня сторінка", "Підписки", "Бібліотека", "Налаштування"};
+    private static final int REQ_VOICE = 11;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private LinearLayout content;
+    private FrameLayout playerBox;
+    private PlayerView playerView;
+    private TextView hdrTabs, hdrList, hdrCtl, nowText;
+    /** 1 і 3 переводять фокус по вкладках, не відкриваючи їх (відкриває утримання 5). */
+    private boolean tabCursor = false;
+    private final Button[] tabBtn = new Button[TABS.length];
+    private LinearLayout searchRow, ctlRow1, ctlRow2, ctlRow3;
+    private EditText searchEdit;
+    private ListView listView;
+    private Button bPlay, bFull, bPip, bMute;
+    /** Версія 8: кнопка-значок «на весь екран» у кутку відео. */
+    private android.widget.ImageButton bFullIcon;
+    /** На весь екран увімкнено поворотом телефона (тоді поворот назад вимикає). */
+    private boolean fullByRotation = false;
+    private int lastOrientation = Configuration.ORIENTATION_UNDEFINED;
+    private boolean controlsShown = true;
+    static final int[] HIDE_DELAYS = {2, 3, 5, 10, 15, 0};
+    /** Версія 10: 0 — автоматично (на кнопковому телефоні сховані), 1 — завжди показувати, 2 — ховати. */
+    static final String[] CTL_NAMES = {"автоматично: на кнопковому телефоні сховані", "завжди показувати", "ховати"};
+
+    private int tab = T_HOME;
+    /** Версія 10: Головна, якою вона була, поки відкрита інша вкладка (щоб «Назад» повернув на те саме місце). */
+    private State homeSt;
+    private final Deque<State> homeBack = new ArrayDeque<>();
+    private boolean full = false;
+    private boolean inPip = false;
+    private boolean started = false;
+
+    /** Поточний список. */
+    private static final class State {
+        String title = "";
+        final List<Item> items = new ArrayList<>();
+        Yt.More more;
+        int pos = 0;
+        /** Що це за список (щоб оновити після змін): lib:saved, subs, settings тощо. */
+        String key = "";
+    }
+
+    private State st = new State();
+    private final Deque<State> back = new ArrayDeque<>();
+    private ArrayAdapter<Item> adapter;
+    private int loadToken = 0;
+
+    // ---------- Створення вікна ----------
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        L.init(this);
+        buildUi();
+        Engine.player(this);
+        playerView.setPlayer(Engine.player(this));
+        Engine.bg.execute(() -> {
+            try {
+                Yt.init(this);
+            } catch (Throwable e) {
+                Journal.add(this, "ініціалізація: " + e);
+            }
+        });
+        Subs.schedule(this);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        Updater.autoCheck(this, this::say);
+        selectTab(T_HOME, false);
+        askModeThen(() -> {
+            applyMode();
+            if (!handleIntent(getIntent()) && !Engine.hasMedia() && Cfg.resume(this)) {
+                if (Engine.resumeLast(this, true)) say(L.t("Продовжую: ") + Cfg.p(this).getString(Cfg.LAST_TITLE, ""));
+            }
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** Ролик зі сповіщення або команда з Ніки. */
+    private boolean handleIntent(Intent i) {
+        if (i == null) return false;
+        if (i.getBooleanExtra("install_update", false)) {
+            i.removeExtra("install_update");
+            Updater.check(this, true, this::say);
+            return false;
+        }
+        String link = i.getStringExtra("open_link");
+        if (link != null) {
+            i.removeExtra("open_link");
+            main.postDelayed(() -> openLink(link), 300);
+            return true;
+        }
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            String text = i.getStringExtra(Intent.EXTRA_TEXT);
+            i.setAction(null);
+            if (text != null) {
+                main.postDelayed(() -> openLink(text), 300);
+                return true;
+            }
+        }
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
+            String text = i.getData().toString();
+            i.setAction(null);
+            main.postDelayed(() -> openLink(text), 300);
+            return true;
+        }
+        String url = i.getStringExtra("play_url");
+        if (url != null && !url.isEmpty()) {
+            i.removeExtra("play_url");
+            Engine.playOne(this, Item.video(url, i.getStringExtra("play_title"), "", "", -1));
+            return true;
+        }
+        String cmd = CommandActivity.cmdOf(i);
+        i.removeExtra("cmd");
+        switch (cmd) {
+            case "VOICE": main.postDelayed(this::voice, 400); return false;
+            case "SEARCH": openSearch(); return false;
+            case "FULL": toggleFull(); return false;
+            case "PIP": enterPip(); return false;
+            default: return false;
+        }
+    }
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    // Кольори України: синій і жовтий.
+    static final int BLUE = Color.rgb(0, 87, 183), YELLOW = Color.rgb(255, 215, 0),
+            BG = Color.rgb(10, 22, 40), BLUE_DARK = Color.rgb(0, 58, 122);
+
+    /** Кнопка: синя з жовтим написом; у фокусі або вибрана — жовта з синім. */
+    private void style(Button b, boolean selected) {
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setCornerRadius(dp(12));
+        normal.setColor(selected ? YELLOW : BLUE);
+        normal.setStroke(dp(1), selected ? BLUE : Color.rgb(90, 140, 210));
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setCornerRadius(dp(12));
+        focused.setColor(YELLOW);
+        focused.setStroke(dp(3), Color.WHITE);
+        android.graphics.drawable.GradientDrawable pressed = new android.graphics.drawable.GradientDrawable();
+        pressed.setCornerRadius(dp(12));
+        pressed.setColor(BLUE_DARK);
+        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        sl.addState(new int[]{android.R.attr.state_focused}, focused);
+        sl.addState(new int[]{}, normal);
+        b.setBackground(sl);
+        int[][] states = {{android.R.attr.state_pressed}, {android.R.attr.state_focused}, {}};
+        int[] colors = {YELLOW, BLUE, selected ? BLUE : YELLOW};
+        android.content.res.ColorStateList csl = new android.content.res.ColorStateList(states, colors);
+        b.setTextColor(csl);
+        b.setCompoundDrawableTintList(csl);
+    }
+
+    private android.widget.ImageView bgView;
+    static final String BG_PREF = "bg";
+    private static final String[] BG_KEYS = {"none", "wheat", "carpathians", "flag"};
+    private static final String[] BG_NAMES = {"Без фону", "Пшеничне поле", "Карпати", "Прапор з тризубом"};
+
+    /** Фоновий малюнок, напівпрозорий, щоб написи читались добре. */
+    private void applyBackground() {
+        String b = Cfg.p(this).getString(BG_PREF, "wheat");
+        int res = "carpathians".equals(b) ? R.drawable.bg_carpathians : "flag".equals(b) ? R.drawable.bg_flag
+                : "wheat".equals(b) ? R.drawable.bg_wheat : 0;
+        if (res == 0) {
+            bgView.setImageDrawable(null);
+            bgView.setVisibility(View.GONE);
+        } else {
+            bgView.setImageResource(res);
+            bgView.setAlpha(0.3f);
+            bgView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static final int[] TAB_ICONS = {R.drawable.ic_tab_home, R.drawable.ic_tab_discover, R.drawable.ic_tab_subs,
+            R.drawable.ic_tab_lib, R.drawable.ic_tab_set};
+
+    private TextView heading(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(13);
+        t.setTextColor(YELLOW);
+        t.setPadding(dp(8), dp(2), dp(8), dp(2));
+        ViewCompat.setAccessibilityHeading(t, true);
+        return t;
+    }
+
+    private Button button(String text, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setOnClickListener(l);
+        style(b, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        b.setLayoutParams(lp);
+        b.setMinHeight(dp(48));
+        return b;
+    }
+
+    // ---------- Зони: вкладки, ролики, керування ----------
+
+    /**
+     * Зона екрана. Коли скрінрідер гортає жестами, фокус не виходить із зони: у кінці списку він лишається
+     * на останньому пункті. В іншу зону — дотиком пальця або клавішами.
+     */
+    private final class Zone extends LinearLayout {
+        final int id;
+
+        Zone(int id) {
+            super(MainActivity.this);
+            this.id = id;
+            setOrientation(VERTICAL);
+        }
+
+        @Override
+        public boolean onRequestSendAccessibilityEvent(View child, AccessibilityEvent e) {
+            if (!zoneEvent(this, child, e)) return false;
+            return super.onRequestSendAccessibilityEvent(child, e);
+        }
+    }
+
+    static final String ZONE_LOCK = "zone_lock";
+    private static final int Z_TABS = 1, Z_LIST = 2, Z_CTL = 3;
+    private int curZone = -1, hoverZone = -1;
+    private long hoverAt = 0, keyAt = 0, allowAt = 0;
+    private Zone zTabs, zList, zCtl;
+
+    private int blockedTo = -1;
+    private long blockedAt = 0;
+
+    private boolean zoneEvent(Zone z, View child, AccessibilityEvent e) {
+        long now = android.os.SystemClock.uptimeMillis();
+        int t = e.getEventType();
+        if (t == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
+            hoverAt = now;
+            hoverZone = z.id;
+            return true;
+        }
+        if (t != AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) return true;
+        boolean lock = Cfg.p(this).getBoolean(ZONE_LOCK, true);
+        boolean byTouch = hoverZone == z.id && now - hoverAt < 1500;
+        // Заголовок зони («Вкладки», «Ролики», «Керування») — перехід за заголовками завжди дозволено.
+        boolean heading = child == hdrTabs || child == hdrList || child == hdrCtl;
+        // Друга спроба поспіль у той самий бік на межі — перейти в сусідню зону.
+        boolean again = blockedTo == z.id && now - blockedAt < 2500;
+        if (!lock || curZone < 0 || z.id == curZone || byTouch || heading || again
+                || now - keyAt < 1500 || now - allowAt < 1500) {
+            curZone = z.id;
+            blockedTo = -1;
+            return true;
+        }
+        blockedTo = z.id;
+        blockedAt = now;
+        final String hint = L.t("Кінець. Ще раз — ") + zoneName(z.id);
+        main.postDelayed(() -> say(hint), 400);
+        View edge = edge(curZone, z.id > curZone);
+        if (edge == null) {
+            curZone = z.id;
+            return true;
+        }
+        main.post(() -> edge.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+        return false;
+    }
+
+    /** Крайній елемент зони: last — останній, інакше перший (заголовок). */
+    private View edge(int zone, boolean last) {
+        switch (zone) {
+            case Z_TABS:
+                return last ? tabBtn[tabBtn.length - 1] : hdrTabs;
+            case Z_LIST:
+                if (last) {
+                    int n = listView.getChildCount();
+                    return n > 0 ? listView.getChildAt(n - 1) : hdrList;
+                }
+                return searchRow.getVisibility() == View.VISIBLE ? searchEdit : hdrList;
+            case Z_CTL:
+                if (!last) return hdrCtl;
+                LinearLayout row = ctlRow3.getVisibility() == View.VISIBLE ? ctlRow3 : ctlRow2;
+                for (int k = row.getChildCount() - 1; k >= 0; k--) {
+                    if (row.getChildAt(k).getVisibility() == View.VISIBLE) return row.getChildAt(k);
+                }
+                return hdrCtl;
+            default:
+                return null;
+        }
+    }
+
+    /** Фокус переходить сам (після пошуку, діалогу) — дозволити зміну зони. */
+    private void allowZoneChange() {
+        allowAt = android.os.SystemClock.uptimeMillis();
+    }
+
+    private void buildUi() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        bgView = new android.widget.ImageView(this);
+        bgView.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        bgView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(bgView, new FrameLayout.LayoutParams(-1, -1));
+        applyBackground();
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+
+        playerBox = new FrameLayout(this);
+        playerBox.setBackgroundColor(Color.BLACK);
+        playerView = new PlayerView(this);
+        playerView.setUseController(false);
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView.setFocusable(false);
+        playerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        playerView.setOnClickListener(v -> showControlsTemporarily());
+        playerBox.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
+        // Версія 8: значок «на весь екран» (квадрат зі стрілками) у правому нижньому куті відео.
+        bFullIcon = new android.widget.ImageButton(this);
+        bFullIcon.setImageResource(R.drawable.ic_fullscreen);
+        bFullIcon.setContentDescription(L.t("На весь екран"));
+        android.graphics.drawable.GradientDrawable fb = new android.graphics.drawable.GradientDrawable();
+        fb.setColor(Color.argb(140, 0, 0, 0));
+        fb.setCornerRadius(dp(8));
+        bFullIcon.setBackground(fb);
+        bFullIcon.setPadding(dp(10), dp(10), dp(10), dp(10));
+        bFullIcon.setOnClickListener(v -> toggleFull());
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM | Gravity.END);
+        flp.setMargins(dp(8), dp(8), dp(8), dp(8));
+        playerBox.addView(bFullIcon, flp);
+        lastOrientation = getResources().getConfiguration().orientation;
+
+        zTabs = new Zone(Z_TABS);
+        hdrTabs = heading(L.t("Вкладки"));
+        zTabs.addView(hdrTabs);
+        // Усі вкладки в один ряд на всю ширину, без прокручування.
+        LinearLayout tabsRow = new LinearLayout(this);
+        for (int k = 0; k < TABS.length; k++) {
+            final int idx = k;
+            Button t = button(L.t(TABS[k]), v -> selectTab(idx, true));
+            t.setTextSize(12);
+            t.setMaxLines(2);
+            t.setCompoundDrawablesWithIntrinsicBounds(0, TAB_ICONS[k], 0, 0);
+            t.setCompoundDrawablePadding(dp(2));
+            t.setPadding(dp(2), dp(4), dp(2), dp(4));
+            t.setOnFocusChangeListener((v, has) -> {
+                if (has && idx != tab && !v.isInTouchMode() && !tabCursor) selectTab(idx, false);
+            });
+            tabBtn[k] = t;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+            tabsRow.addView(t, lp);
+        }
+        zTabs.addView(tabsRow);
+        content.addView(zTabs);
+        // Версія 9: відео під вкладками; вкладки завжди вгорі, кнопки керування — внизу.
+        content.addView(playerBox, new LinearLayout.LayoutParams(-1, 0));
+
+        zList = new Zone(Z_LIST);
+        searchRow = new LinearLayout(this);
+        searchEdit = new EditText(this);
+        searchEdit.setHint(L.t("Що шукати"));
+        searchEdit.setContentDescription(L.t("Поле пошуку"));
+        searchEdit.setSingleLine(true);
+        searchEdit.setInputType(InputType.TYPE_CLASS_TEXT);
+        searchEdit.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        searchEdit.setTextColor(Color.WHITE);
+        searchEdit.setHintTextColor(Color.rgb(160, 170, 190));
+        searchEdit.setOnEditorActionListener((v, id, ev) -> {
+            doSearch(searchEdit.getText().toString());
+            return true;
+        });
+        searchRow.addView(searchEdit, new LinearLayout.LayoutParams(0, -2, 1));
+        searchRow.addView(button(L.t("Шукати"), v -> doSearch(searchEdit.getText().toString())));
+        searchRow.setVisibility(View.GONE);
+        zList.addView(searchRow);
+
+        hdrList = heading(L.t("Ролики"));
+        zList.addView(hdrList);
+        listView = new ListView(this);
+        listView.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(30, 50, 80)));
+        listView.setDividerHeight(dp(1));
+        android.graphics.drawable.StateListDrawable sel = new android.graphics.drawable.StateListDrawable();
+        sel.addState(new int[]{android.R.attr.state_pressed}, new android.graphics.drawable.ColorDrawable(BLUE_DARK));
+        sel.addState(new int[]{android.R.attr.state_focused}, new android.graphics.drawable.ColorDrawable(BLUE));
+        listView.setSelector(sel);
+        adapter = new ArrayAdapter<Item>(this, 0, new ArrayList<>()) {
+            @Override
+            public View getView(int position, View convert, ViewGroup parent) {
+                TextView t = convert instanceof TextView ? (TextView) convert : new TextView(MainActivity.this);
+                Item it = getItem(position);
+                boolean group = it != null && it.kind == Item.ACTION && it.extra.startsWith("grp:");
+                boolean child = it != null && it.time == -2;
+                t.setText(it == null ? "" : it.line());
+                t.setTextSize(group ? 19 : 18);
+                t.setTextColor(group ? YELLOW : Color.WHITE);
+                t.setTypeface(null, group ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                t.setPadding(dp(child ? 28 : 12), dp(10), dp(12), dp(10));
+                t.setMinHeight(dp(48));
+                return t;
+            }
+        };
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener((p, v, pos, id) -> click(pos));
+        listView.setOnItemLongClickListener((p, v, pos, id) -> {
+            menu(pos);
+            return true;
+        });
+        listView.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(AbsListView v, int s) { }
+
+            @Override
+            public void onScroll(AbsListView v, int first, int visible, int total) {
+                if (total > 0 && first + visible >= total && st.more != null && !loadingMore
+                        && !st.items.isEmpty() && st.items.get(st.items.size() - 1).kind == Item.MORE) {
+                    loadMore();
+                }
+            }
+        });
+        zList.addView(listView, new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(zList, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        zCtl = new Zone(Z_CTL);
+        hdrCtl = heading(L.t("Керування"));
+        zCtl.addView(hdrCtl);
+        nowText = new TextView(this);
+        nowText.setTextColor(Color.rgb(230, 230, 230));
+        nowText.setTextSize(14);
+        nowText.setPadding(dp(8), 0, dp(8), 0);
+        nowText.setSingleLine(true);
+        zCtl.addView(nowText);
+
+        ctlRow1 = new LinearLayout(this);
+        // Натискання — попередній / наступний ролик; подвійний дотик з утриманням — перемотка.
+        Button bPrev = button(L.t("Попередній"), v -> Engine.prev());
+        bPrev.setOnLongClickListener(v -> {
+            seekStep(-1);
+            return true;
+        });
+        ctlRow1.addView(bPrev, weight());
+        bPlay = button(L.t("Грати"), v -> Engine.toggle(this));
+        bPlay.setOnLongClickListener(v -> {
+            say(Engine.info());
+            return true;
+        });
+        ctlRow1.addView(bPlay, weight());
+        Button bNext = button(L.t("Наступний"), v -> Engine.next());
+        bNext.setOnLongClickListener(v -> {
+            seekStep(1);
+            return true;
+        });
+        ctlRow1.addView(bNext, weight());
+        bMute = button(L.t("Без звуку"), v -> say(Engine.toggleMute(this) ? L.t("Звук вимкнено") : L.t("Звук увімкнено")));
+        ctlRow1.addView(bMute, weight());
+        zCtl.addView(ctlRow1);
+
+        ctlRow2 = new LinearLayout(this);
+        ctlRow2.addView(button(L.t("Пошук"), v -> openSearch()), weight());
+        ctlRow2.addView(button(L.t("Вставити посилання"), v -> pasteLink()), weight());
+        ctlRow2.addView(button(L.t("Голосовий пошук"), v -> voice()), weight());
+        zCtl.addView(ctlRow2);
+
+        ctlRow3 = new LinearLayout(this);
+        bFull = button(L.t("На весь екран"), v -> toggleFull());
+        ctlRow3.addView(bFull, weight());
+        bPip = button(L.t("Маленьке вікно"), v -> enterPip());
+        ctlRow3.addView(bPip, weight());
+        zCtl.addView(ctlRow3);
+        content.addView(zCtl);
+
+        setContentView(root);
+        Announce.view = listView;
+        applyCtlForReader();
+    }
+
+    // ---------- Версія 10: кнопки керування на кнопковому телефоні ----------
+
+    /** Телефон з цифровими клавішами чи стрілками (кнопковий). */
+    private boolean keypadPhone() {
+        Configuration c = getResources().getConfiguration();
+        return c.keyboard == Configuration.KEYBOARD_12KEY || c.navigation == Configuration.NAVIGATION_DPAD;
+    }
+
+    /** Сховати кнопки керування й значок «На весь екран» від стрілок і читача екрана (на екрані вони лишаються). */
+    private boolean ctlHidden() {
+        int m = Cfg.ctlReader(this);
+        return m == 2 || (m == 0 && keypadPhone());
+    }
+
+    private void applyCtlForReader() {
+        boolean h = ctlHidden();
+        zCtl.setImportantForAccessibility(h ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        zCtl.setDescendantFocusability(h ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        bFullIcon.setFocusable(!h);
+        bFullIcon.setImportantForAccessibility(h ? View.IMPORTANT_FOR_ACCESSIBILITY_NO : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        View f = getCurrentFocus();
+        if (h && f != null && (inside(f, zCtl) || f == bFullIcon)) tabBtn[tab].requestFocus();
+    }
+
+    /** Вкладки, крім Головної, — окремий шар: відео й кнопки керування під ним сховані. */
+    private boolean layer() {
+        return tab != T_HOME && !full;
+    }
+
+    private void applyLayer() {
+        zCtl.setVisibility(layer() || inPip ? View.GONE : View.VISIBLE);
+        layoutPlayer();
+    }
+
+    private LinearLayout.LayoutParams weight() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        return lp;
+    }
+
+    // ---------- Режим аудіо / відео ----------
+
+    private void askModeThen(Runnable then) {
+        if (!Cfg.mode(this).isEmpty() && Cfg.modeAlways(this)) {
+            then.run();
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        CheckBox always = new CheckBox(this);
+        always.setText(L.t("Завжди так, більше не питати"));
+        always.setChecked(true);
+        box.addView(always);
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(L.t("Аудіо чи відео?"))
+                .setMessage(L.t("Аудіо — тільки звук, грає і з вимкненим екраном. Відео — з картинкою. Змінити можна в налаштуваннях."))
+                .setView(box)
+                .setPositiveButton(L.t("Аудіо"), (x, w) -> {
+                    Cfg.put(this, Cfg.MODE, "audio");
+                    Cfg.put(this, Cfg.MODE_ALWAYS, always.isChecked());
+                    then.run();
+                })
+                .setNegativeButton(L.t("Відео"), (x, w) -> {
+                    Cfg.put(this, Cfg.MODE, "video");
+                    Cfg.put(this, Cfg.MODE_ALWAYS, always.isChecked());
+                    then.run();
+                })
+                .setCancelable(false)
+                .create();
+        d.show();
+    }
+
+    private void applyMode() {
+        boolean video = !Cfg.audio(this);
+        ctlRow3.setVisibility(video ? View.VISIBLE : View.GONE);
+        layoutPlayer();
+        Engine.reloadForMode(this);
+    }
+
+    private void layoutPlayer() {
+        boolean video = !Cfg.audio(this);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) playerBox.getLayoutParams();
+        if (!video || (!Engine.hasMedia() && !full) || layer()) {
+            lp.height = 0;
+            lp.weight = 0;
+        } else if (full || inPip) {
+            lp.height = 0;
+            lp.weight = 1;
+        } else {
+            int w = getResources().getDisplayMetrics().widthPixels;
+            lp.height = w * 9 / 16;
+            lp.weight = 0;
+        }
+        playerBox.setLayoutParams(lp);
+        // Версія 10: схований програвач не ловить фокус стрілок.
+        playerBox.setVisibility(lp.height == 0 && lp.weight == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    // ---------- Вкладки і списки ----------
+
+    private void selectTab(int t, boolean speak) {
+        if (tab == T_HOME && t != T_HOME && "home".equals(rootKey())) {
+            st.pos = listView.getFirstVisiblePosition();
+            homeSt = st;
+            homeBack.clear();
+            homeBack.addAll(back);
+        }
+        boolean restore = t == T_HOME && tab != T_HOME && homeSt != null;
+        tab = t;
+        back.clear();
+        openGroups.clear();
+        applyLayer();
+        for (int k = 0; k < tabBtn.length; k++) {
+            tabBtn[k].setSelected(k == t);
+            style(tabBtn[k], k == t);
+            tabBtn[k].setText(L.t(TABS[k]));
+            tabBtn[k].setContentDescription(L.t(TABS[k]) + (k == t ? L.t(", вибрано") : ""));
+        }
+        if (speak) say(L.t("Вкладка ") + L.t(TABS[t]));
+        if (restore) {
+            back.addAll(homeBack);
+            ++loadToken;
+            show(homeSt);
+            homeSt = null;
+            homeBack.clear();
+            return;
+        }
+        switch (t) {
+            case T_HOME: showHome(false); break;
+            case T_DISCOVER: showDiscover(); break;
+            case T_SUBS: showSubs(); break;
+            case T_LIB: showLibrary(); break;
+            default: showSettings(); break;
+        }
+    }
+
+    /** Ключ першого списку вкладки (найглибший у стеку «Назад»). */
+    private String rootKey() {
+        return back.isEmpty() ? st.key : back.peekLast().key;
+    }
+
+    private void switchTab(int delta) {
+        int t = (tab + delta + TABS.length) % TABS.length;
+        selectTab(t, true);
+    }
+
+    private void show(State s) {
+        st = s;
+        hdrList.setText(s.title.isEmpty() ? L.t("Ролики") : L.t("Ролики: ") + s.title);
+        List<Item> view = new ArrayList<>(s.items);
+        adapter.clear();
+        adapter.addAll(view);
+        adapter.notifyDataSetChanged();
+        listView.setSelection(s.pos > 0 && s.pos < view.size() ? s.pos : 0);
+    }
+
+    private void push(State s) {
+        st.pos = listView.getFirstVisiblePosition();
+        back.push(st);
+        show(s);
+    }
+
+    private State state(String title, String key, List<Item> items, Yt.More more) {
+        State s = new State();
+        s.title = title;
+        s.key = key;
+        s.items.addAll(items);
+        s.more = more;
+        if (more != null) {
+            Item m = new Item();
+            m.kind = Item.MORE;
+            m.title = L.t("Показати ще");
+            s.items.add(m);
+        }
+        return s;
+    }
+
+    /** Завантажити список у фоні і показати (push — з можливістю повернутися кнопкою Назад). */
+    private void loadList(String title, String key, boolean pushIt, Loader l) {
+        final int token = ++loadToken;
+        State wait = state(title, key, java.util.Collections.singletonList(waitItem()), null);
+        if (pushIt) push(wait);
+        else show(wait);
+        say(L.t("Завантажую ") + title);
+        Engine.bg.execute(() -> {
+            try {
+                Yt.init(this);
+                Yt.Result r = l.load();
+                Translate.apply(this, r.items);
+                main.post(() -> {
+                    if (token != loadToken) return;
+                    State s = state(title, key, r.items, r.more);
+                    if (r.items.isEmpty()) s.items.add(Item.action(L.t("Нічого не знайдено"), "none"));
+                    show(s);
+                    say(title + ". " + L.count(r.items.size()));
+                });
+            } catch (Throwable e) {
+                Journal.add(this, "список " + title + ": " + e);
+                main.post(() -> {
+                    if (token != loadToken) return;
+                    State s = state(title, key, java.util.Collections.singletonList(Item.action(Yt.why(e) + L.t(" Натисніть, щоб спробувати ще."), "retry")), null);
+                    retry = () -> loadList(title, key, false, l);
+                    show(s);
+                    say(Yt.why(e));
+                });
+            }
+        });
+    }
+
+    private Runnable retry;
+
+    interface Loader {
+        Yt.Result load() throws Exception;
+    }
+
+    private static Item waitItem() {
+        return Item.action(L.t("Завантаження…"), "none");
+    }
+
+
+    private boolean loadingMore = false;
+
+    private void loadMore() {
+        Yt.More more = st.more;
+        if (more == null || loadingMore) return;
+        loadingMore = true;
+        final State s = st;
+        say(L.t("Завантажую ще"));
+        Engine.bg.execute(() -> {
+            try {
+                Yt.Result r = more.load();
+                Translate.apply(this, r.items);
+                main.post(() -> {
+                    loadingMore = false;
+                    if (s != st) return;
+                    int at = s.items.size() - 1;
+                    if (at >= 0 && s.items.get(at).kind == Item.MORE) s.items.remove(at);
+                    s.items.addAll(r.items);
+                    s.more = r.more;
+                    if (r.more != null) {
+                        Item m = new Item();
+                        m.kind = Item.MORE;
+                        m.title = L.t("Показати ще");
+                        s.items.add(m);
+                    }
+                    int keep = listView.getFirstVisiblePosition();
+                    show(s);
+                    listView.setSelection(Math.max(0, Math.min(at, keep)));
+                    say(L.t("Додано ") + r.items.size());
+                });
+            } catch (Throwable e) {
+                main.post(() -> {
+                    loadingMore = false;
+                    say(Yt.why(e));
+                });
+            }
+        });
+    }
+
+    // --- Головна: свої рекомендації ---
+
+    private void showHome(boolean refresh) {
+        List<Item> cached = Library.list(this, Library.HOME);
+        List<Item> items = new ArrayList<>();
+        items.add(Item.action(L.t("Оновити рекомендації"), "home_refresh"));
+        items.addAll(cached);
+        show(state(L.t("Головна"), "home", items, null));
+        if (refresh || cached.isEmpty()) refreshHome();
+    }
+
+    private void refreshHome() {
+        say(L.t("Оновлюю рекомендації"));
+        Engine.bg.execute(() -> {
+            List<Item> out = new ArrayList<>();
+            try {
+                Yt.init(this);
+                if (!Subs.list(this).isEmpty()) {
+                    try {
+                        Subs.checkAll(this, false);
+                    } catch (Exception ignored) { }
+                }
+                List<Item> feed = Library.list(this, Library.FEED);
+                List<Item> hist = Library.list(this, Library.HISTORY);
+                List<List<Item>> rel = new ArrayList<>();
+                for (int k = 0; k < Math.min(3, hist.size()); k++) {
+                    try {
+                        rel.add(Yt.related(Yt.stream(hist.get(k).url)));
+                    } catch (Exception e) {
+                        Journal.add(this, "рекомендації: " + e);
+                    }
+                }
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (int k = 0; k < Math.min(40, hist.size()); k++) seen.add(Item.videoId(hist.get(k).url));
+                int fi = 0;
+                int[] ri = new int[rel.size()];
+                boolean any = true;
+                while (out.size() < 60 && any) {
+                    any = false;
+                    if (fi < Math.min(20, feed.size())) {
+                        Item f = feed.get(fi++);
+                        any = true;
+                        if (seen.add(Item.videoId(f.url))) out.add(f);
+                    }
+                    for (int r = 0; r < rel.size(); r++) {
+                        if (ri[r] < rel.get(r).size()) {
+                            any = true;
+                            Item it = rel.get(r).get(ri[r]++);
+                            if (seen.add(Item.videoId(it.url))) out.add(it);
+                        }
+                    }
+                }
+                if (out.isEmpty()) out.addAll(Yt.search(L.t("популярні відео українською")).items);
+                Translate.apply(this, out);
+                Library.save(this, Library.HOME, out);
+            } catch (Throwable e) {
+                Journal.add(this, "рекомендації: " + e);
+                main.post(() -> say(Yt.why(e)));
+                return;
+            }
+            main.post(() -> {
+                if (tab == T_HOME && "home".equals(st.key) && back.isEmpty()) {
+                    showHome(false);
+                    say(L.t("Рекомендації оновлено, ") + out.size());
+                }
+            });
+        });
+    }
+
+    // --- Домашня сторінка: розділи ---
+
+    private static final String[][] CATS = {
+            {"Відео", "популярні відео"},
+            {"Музика", "українська музика"},
+            {"Аудіокниги", "аудіокнига українською"},
+            {"Новини", "новини України"},
+            {"Подкасти", "подкаст українською"},
+            {"Для дітей", "мультфільми українською"},
+            {"Навчання", "уроки українською"},
+            {"Спорт", "спорт огляд"},
+            {"Ігри", "ігри проходження українською"},
+    };
+
+    private void showDiscover() {
+        List<Item> items = new ArrayList<>();
+        for (String[] c : CATS) items.add(Item.folder(L.t(c[0]), "q:" + L.t(c[1])));
+        show(state(L.t("Домашня сторінка"), "discover", items, null));
+    }
+
+    // --- Підписки ---
+
+    private void showSubs() {
+        List<Item> items = new ArrayList<>();
+        List<Item> feed = Library.list(this, Library.FEED);
+        items.add(Item.folder(L.t("Нові відео з усіх підписок, ") + feed.size(), "feed"));
+        items.add(Item.action(L.t("Перевірити нові відео зараз"), "subs_check"));
+        List<Item> subs = Subs.list(this);
+        if (subs.isEmpty()) {
+            items.add(Item.action(L.t("Підписок ще немає. Затисніть ролик у списку і виберіть «Підписатися»."), "none"));
+        }
+        items.addAll(subs);
+        show(state(L.t("Підписки, каналів ") + subs.size(), "subs", items, null));
+    }
+
+    // --- Бібліотека ---
+
+    private void showLibrary() {
+        List<Item> items = new ArrayList<>();
+        items.add(Item.folder(L.t("Нещодавно прослухані, ") + Library.list(this, Library.HISTORY).size(), "lib:" + Library.HISTORY));
+        items.add(Item.folder(L.t("Збережені, ") + Library.list(this, Library.SAVED).size(), "lib:" + Library.SAVED));
+        int active;
+        synchronized (DownloadService.active) {
+            active = DownloadService.active.size();
+        }
+        items.add(Item.folder(L.t("Завантажене, ") + Library.list(this, Library.DOWNLOADS).size()
+                + (active > 0 ? L.t(", ще завантажується ") + active : ""), "lib:" + Library.DOWNLOADS));
+        show(state(L.t("Бібліотека"), "lib", items, null));
+    }
+
+    private void openLib(String name, boolean pushIt) {
+        List<Item> items = new ArrayList<>();
+        if (Library.DOWNLOADS.equals(name)) {
+            String p = DownloadService.progress;
+            synchronized (DownloadService.active) {
+                for (Item d : DownloadService.active) {
+                    String t = d.title.isEmpty() ? d.url : d.title;
+                    items.add(Item.action(L.t("Завантажується: ") + (!d.title.isEmpty() && p.startsWith(d.title) ? p : t), "none"));
+                }
+            }
+        }
+        items.addAll(Library.list(this, name));
+        String title = Library.HISTORY.equals(name) ? L.t("Нещодавно прослухані")
+                : Library.SAVED.equals(name) ? L.t("Збережені") : L.t("Завантажене");
+        if (items.isEmpty()) items.add(Item.action(L.t("Тут поки порожньо"), "none"));
+        State s = state(title, "lib:" + name, items, null);
+        if (pushIt) push(s);
+        else show(s);
+    }
+
+    // ---------- Натискання ----------
+
+    private void click(int pos) {
+        if (pos < 0 || pos >= st.items.size()) return;
+        Item it = st.items.get(pos);
+        switch (it.kind) {
+            case Item.VIDEO:
+            case Item.FILE:
+                Engine.play(this, st.items, pos);
+                break;
+            case Item.CHANNEL:
+                openChannel(it.url, it.title);
+                break;
+            case Item.MORE:
+                loadMore();
+                break;
+            case Item.FOLDER:
+                openFolder(it);
+                break;
+            default:
+                action(it.extra);
+        }
+    }
+
+    private void openChannel(String url, String name) {
+        if (url == null || url.isEmpty()) {
+            say(L.t("Адреса каналу невідома"));
+            return;
+        }
+        loadList(name == null || name.isEmpty() ? L.t("Канал") : name, "channel", true, () -> Yt.channel(url));
+    }
+
+    private void openFolder(Item it) {
+        String k = it.extra;
+        if (k.startsWith("q:")) {
+            String q = k.substring(2);
+            loadList(it.title, "search", true, () -> Yt.search(q));
+        } else if (k.startsWith("pl:")) {
+            String url = k.substring(3);
+            loadList(it.title, "playlist", true, () -> Yt.playlist(url));
+        } else if (k.startsWith("lib:")) {
+            openLib(k.substring(4), true);
+        } else if ("feed".equals(k)) {
+            List<Item> feed = Library.list(this, Library.FEED);
+            if (feed.isEmpty()) feed.add(Item.action(L.t("Нових відео поки немає"), "none"));
+            push(state(L.t("Нові відео з підписок"), "feed", feed, null));
+        }
+    }
+
+    private void action(String code) {
+        switch (code) {
+            case "home_refresh": refreshHome(); break;
+            case "subs_check":
+                say(L.t("Перевіряю підписки"));
+                Engine.bg.execute(() -> {
+                    int n = Subs.checkAll(this, false);
+                    main.post(() -> {
+                        say(n == 0 ? L.t("Нових відео немає") : L.t("Нових відео: ") + n);
+                        if (tab == T_SUBS && back.isEmpty()) showSubs();
+                    });
+                });
+                break;
+            case "retry":
+                if (retry != null) retry.run();
+                break;
+            case "none": break;
+            case "link_play": linkAct(0); break;
+            default:
+                if (code.startsWith("set:")) setting(code.substring(4));
+                else if (code.startsWith("grp:")) toggleGroup(code.substring(4));
+        }
+    }
+
+    // ---------- Меню ролика (довге натискання) ----------
+
+    private void menu(int pos) {
+        if (pos < 0 || pos >= st.items.size()) return;
+        Item it = st.items.get(pos);
+        List<String> names = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        if (it.kind == Item.CHANNEL) {
+            boolean sub = Subs.subscribed(this, it.url) || "subs".equals(st.key);
+            names.add(L.t("Відкрити канал"));
+            acts.add(() -> openChannel(it.url, it.title));
+            if (sub) {
+                names.add(L.t("Відписатися"));
+                acts.add(() -> {
+                    Subs.unsubscribe(this, it);
+                    say(L.t("Відписано від ") + it.title);
+                    if ("subs".equals(st.key)) showSubs();
+                });
+            } else {
+                names.add(L.t("Підписатися"));
+                acts.add(() -> subscribe(it.url, it.title));
+            }
+        } else if (it.kind == Item.VIDEO || it.kind == Item.FILE) {
+            names.add(L.t("Грати"));
+            acts.add(() -> click(pos));
+            if (!it.orig.isEmpty()) {
+                names.add(L.t("Оригінальна назва: ") + it.orig);
+                acts.add(() -> say(it.orig));
+            }
+            boolean saved = Library.contains(this, Library.SAVED, it);
+            names.add(saved ? L.t("Прибрати зі збережених") : L.t("Зберегти"));
+            acts.add(() -> {
+                if (saved) {
+                    Library.remove(this, Library.SAVED, it);
+                    say(L.t("Прибрано зі збережених"));
+                } else {
+                    Item copy = Item.of(it.json());
+                    if (copy.kind == Item.FILE) copy.kind = Item.VIDEO;
+                    Library.addFirst(this, Library.SAVED, copy, 0);
+                    say(L.t("Збережено"));
+                }
+                if (st.key.startsWith("lib:")) openLib(st.key.substring(4), false);
+            });
+            if (!it.url.isEmpty() && it.url.startsWith("http")) {
+                names.add(L.t("Завантажити відео"));
+                acts.add(() -> download(it, true));
+                names.add(L.t("Завантажити аудіо"));
+                acts.add(() -> download(it, false));
+            }
+            if (!it.channelUrl.isEmpty()) {
+                names.add(L.t("Перейти до каналу"));
+                acts.add(() -> openChannel(it.channelUrl, it.channel));
+                if (Subs.subscribed(this, it.channelUrl)) {
+                    names.add(L.t("Відписатися від каналу"));
+                    acts.add(() -> {
+                        for (Item s : Subs.list(this)) {
+                            if (s.url.equals(it.channelUrl) || s.extra.equals(Item.channelId(it.channelUrl))) Subs.unsubscribe(this, s);
+                        }
+                        say(L.t("Відписано"));
+                    });
+                } else {
+                    names.add(L.t("Підписатися на канал"));
+                    acts.add(() -> subscribe(it.channelUrl, it.channel));
+                }
+            }
+            names.add(L.t("Поділитися"));
+            acts.add(() -> share(it));
+            if (st.key.startsWith("lib:")) {
+                String lib = st.key.substring(4);
+                names.add(L.t("Видалити зі списку"));
+                acts.add(() -> {
+                    Library.remove(this, lib, it);
+                    say(L.t("Видалено зі списку"));
+                    openLib(lib, false);
+                });
+                if (it.kind == Item.FILE) {
+                    names.add(L.t("Видалити файл з телефона"));
+                    acts.add(() -> deleteFile(it));
+                }
+            }
+        } else {
+            click(pos);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(it.title)
+                .setItems(names.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .setNegativeButton(L.t("Закрити"), null)
+                .show();
+    }
+
+    private void subscribe(String url, String name) {
+        say(L.t("Підписуюсь"));
+        Engine.bg.execute(() -> {
+            String r = Subs.subscribe(this, url, name);
+            main.post(() -> {
+                say(r);
+                if (tab == T_SUBS && back.isEmpty()) showSubs();
+            });
+        });
+    }
+
+    private void share(Item it) {
+        String url = it.url.startsWith("http") ? it.url : "";
+        Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, it.title + (url.isEmpty() ? "" : "\n" + url));
+        startActivity(Intent.createChooser(s, L.t("Поділитися")));
+    }
+
+    private void deleteFile(Item it) {
+        try {
+            android.net.Uri u = android.net.Uri.parse(it.extra);
+            if ("file".equals(u.getScheme())) {
+                new java.io.File(u.getPath()).delete();
+            } else {
+                getContentResolver().delete(u, null, null);
+            }
+            Library.remove(this, Library.DOWNLOADS, it);
+            say(L.t("Файл видалено"));
+        } catch (Exception e) {
+            Journal.add(this, "видалення файлу: " + e);
+            say(L.t("Не вдалося видалити файл"));
+        }
+        openLib(Library.DOWNLOADS, false);
+    }
+
+    private Item pendingDownload;
+    private boolean pendingVideo;
+
+    private void download(Item it, boolean video) {
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pendingDownload = it;
+            pendingVideo = video;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 2);
+            return;
+        }
+        DownloadService.start(this, it, video);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == 2 && pendingDownload != null) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) DownloadService.start(this, pendingDownload, pendingVideo);
+            else say(L.t("Без дозволу на пам'ять завантажити не можна"));
+            pendingDownload = null;
+        }
+    }
+
+    // ---------- Посилання: «Поділитися» з інших програм і «Вставити посилання» ----------
+
+    static String findUrl(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://[^\\s<>\"']+").matcher(text);
+        return m.find() ? m.group().replaceAll("[).,!?»]+$", "") : null;
+    }
+
+    private void pasteLink() {
+        String text = null;
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                text = cs == null ? null : cs.toString();
+            }
+        } catch (Exception ignored) { }
+        openLink(text);
+    }
+
+    private Item linkItem;
+
+    private void openLink(String text) {
+        String url = findUrl(text);
+        if (url == null) {
+            say(L.t("Посилання не знайдено. Скопіюйте посилання на ролик і натисніть «Вставити посилання»."));
+            return;
+        }
+        Journal.add(this, "посилання: " + url);
+        if (!Tik.is(url)) {
+            String type = Yt.linkType(url);
+            if ("channel".equals(type)) {
+                openChannel(url, "");
+                return;
+            }
+            if ("playlist".equals(type)) {
+                loadList(L.t("Плейлист"), "playlist", true, () -> Yt.playlist(url));
+                return;
+            }
+            if (!"stream".equals(type)) {
+                say(L.t("Цей сайт поки не підтримується."));
+                return;
+            }
+        }
+        linkItem = Item.video(url, "", "", "", -1);
+        String site = DownloadService.sourceOf(url);
+        String[] names = {L.t("Грати"), L.t("Завантажити відео"), L.t("Завантажити аудіо")};
+        new AlertDialog.Builder(this)
+                .setTitle(L.t("Посилання") + ": " + site)
+                .setItems(names, (d, w) -> linkAct(w))
+                .setNegativeButton(L.t("Закрити"), null)
+                .show();
+    }
+
+    private void linkAct(int w) {
+        Item it = linkItem;
+        if (it == null) return;
+        if (w == 0) Engine.playOne(this, it);
+        else download(it, w == 1);
+    }
+
+    // ---------- Пошук ----------
+
+    private void openSearch() {
+        if (full) toggleFull();
+        allowZoneChange();
+        searchRow.setVisibility(View.VISIBLE);
+        searchEdit.requestFocus();
+        searchEdit.selectAll();
+        main.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(searchEdit, InputMethodManager.SHOW_IMPLICIT);
+        }, 200);
+    }
+
+    private void closeSearch() {
+        searchRow.setVisibility(View.GONE);
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(searchEdit.getWindowToken(), 0);
+    }
+
+    private void doSearch(String q) {
+        q = q == null ? "" : q.trim();
+        if (q.isEmpty()) {
+            say(L.t("Введіть, що шукати"));
+            return;
+        }
+        final String query = q;
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(searchEdit.getWindowToken(), 0);
+        Journal.add(this, "пошук: " + query);
+        loadList(L.t("Пошук: ") + query, "search", true, () -> Yt.search(query));
+        main.postDelayed(() -> {
+            allowZoneChange();
+            listView.requestFocus();
+        }, 300);
+    }
+
+    private void voice() {
+        if (full) toggleFull();
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, L.speech())
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, L.t("Скажіть, що шукати"));
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) {
+            say(L.t("Голосовий пошук недоступний на цьому телефоні. Відкриваю звичайний пошук."));
+            openSearch();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_VOICE && res == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) {
+                searchEdit.setText(r.get(0));
+                searchRow.setVisibility(View.VISIBLE);
+                doSearch(r.get(0));
+            }
+        }
+    }
+
+    // ---------- Повний екран і маленьке вікно ----------
+
+    private boolean screenReader() {
+        AccessibilityManager am = (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
+        return am != null && am.isEnabled();
+    }
+
+    private void toggleFull() {
+        setFull(!full, false);
+    }
+
+    /** Версія 8: on — на весь екран; byRotation — через поворот телефона (тоді екран не закріплюється боком). */
+    private void setFull(boolean on, boolean byRotation) {
+        if (on == full) return;
+        if (Cfg.audio(this)) {
+            if (!byRotation) say(L.t("Повний екран є в режимі відео. Режим можна змінити в налаштуваннях."));
+            return;
+        }
+        if (on && tab != T_HOME) selectTab(T_HOME, false);
+        full = on;
+        fullByRotation = on && byRotation;
+        int g = full ? View.GONE : View.VISIBLE;
+        zTabs.setVisibility(g);
+        zList.setVisibility(g);
+        if (full) searchRow.setVisibility(View.GONE);
+        bFull.setText(full ? L.t("Згорнути") : L.t("На весь екран"));
+        bFullIcon.setImageResource(full ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
+        bFullIcon.setContentDescription(full ? L.t("Згорнути") : L.t("На весь екран"));
+        if (!byRotation) {
+            setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(full ? (View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) : 0);
+        applyLayer();
+        say(full ? L.t("На весь екран") : L.t("Згорнуто"));
+        if (full) showControlsTemporarily();
+        else setControlsVisible(true);
+    }
+
+    private final Runnable hideControls = () -> {
+        if (full && Cfg.hideDelay(this) > 0) setControlsVisible(false);
+    };
+
+    /** Версія 8: кнопки й панелі видно, поки торкаєтесь чи натискаєте клавіші; потім ховаються (час — у налаштуваннях). */
+    private void showControlsTemporarily() {
+        setControlsVisible(true);
+        main.removeCallbacks(hideControls);
+        int sec = Cfg.hideDelay(this);
+        if (full && sec > 0) main.postDelayed(hideControls, sec * 1000L);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (full && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            boolean wasHidden = !controlsShown;
+            showControlsTemporarily();
+            // Перше торкання лише показує кнопки, щоб випадково нічого не натиснути.
+            if (wasHidden) return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        // Дотик із читачем екрана (наведення) теж показує кнопки.
+        if (full && ev.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER) showControlsTemporarily();
+        return super.dispatchGenericMotionEvent(ev);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        int o = cfg.orientation;
+        if (o == lastOrientation) return;
+        lastOrientation = o;
+        if (inPip || !Cfg.autoRotate(this) || Cfg.audio(this)) return;
+        if (o == Configuration.ORIENTATION_LANDSCAPE && !full && Engine.hasMedia()) setFull(true, true);
+        else if (o == Configuration.ORIENTATION_PORTRAIT && full && fullByRotation) setFull(false, true);
+        else layoutPlayer();
+    }
+
+    private void setControlsVisible(boolean on) {
+        controlsShown = on;
+        int v = on ? View.VISIBLE : View.GONE;
+        if (bFullIcon != null) bFullIcon.setVisibility(on && !Cfg.audio(this) ? View.VISIBLE : View.GONE);
+        hdrCtl.setVisibility(v);
+        nowText.setVisibility(v);
+        ctlRow1.setVisibility(v);
+        ctlRow2.setVisibility(v);
+        ctlRow3.setVisibility(on && !Cfg.audio(this) ? View.VISIBLE : View.GONE);
+    }
+
+    private void enterPip() {
+        if (Cfg.audio(this)) {
+            say(L.t("Маленьке вікно є в режимі відео."));
+            return;
+        }
+        if (!Engine.hasMedia()) {
+            say(L.t("Спочатку виберіть ролик"));
+            return;
+        }
+        if (tab != T_HOME) selectTab(T_HOME, false);
+        try {
+            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).build());
+        } catch (Exception e) {
+            Journal.add(this, "маленьке вікно: " + e);
+            say(L.t("Маленьке вікно недоступне на цьому телефоні"));
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Cfg.pipAuto(this) && !Cfg.audio(this) && Engine.playing()) enterPip();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean pip, Configuration cfg) {
+        super.onPictureInPictureModeChanged(pip, cfg);
+        inPip = pip;
+        int g = pip ? View.GONE : View.VISIBLE;
+        zTabs.setVisibility(full ? View.GONE : g);
+        zList.setVisibility(full ? View.GONE : g);
+        setControlsVisible(!pip);
+        applyLayer();
+    }
+
+    // ---------- Життя вікна ----------
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        Engine.ui = this;
+        Announce.view = listView;
+        Engine.setVideoDisabled(false);
+        changed();
+        Updater.resumeIfAllowed(this, this::say);
+        if (!keyReceiverOn) {
+            android.content.IntentFilter f = new android.content.IntentFilter("ua.nika.playstream.KEY");
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(keyFromSmartKey, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(keyFromSmartKey, f);
+            keyReceiverOn = true;
+        }
+    }
+
+    /**
+     * Ніка SmartKey (з версії 103): якщо на клавіші в SmartKey є утримання чи подвійне, одинарне натискання
+     * вона надсилає сюди повідомленням ua.nika.playstream.KEY (key — код клавіші, hold — утримання).
+     */
+    private final android.content.BroadcastReceiver keyFromSmartKey = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            int code = i.getIntExtra("key", 0);
+            boolean hold = i.getBooleanExtra("hold", false);
+            String a = Keys.action(MainActivity.this, code);
+            Journal.add(MainActivity.this, "клавіша від SmartKey: " + KeyEvent.keyCodeToString(code) + (hold ? ", утримання" : "") + " → " + a);
+            keyAt = android.os.SystemClock.uptimeMillis();
+            if (a == null) return;
+            if (hold) {
+                if (Keys.hasHold(a)) hold(a);
+                else say(Keys.name(a));
+            } else {
+                perform(a);
+            }
+        }
+    };
+    private boolean keyReceiverOn = false;
+
+    @Override
+    protected void onStop() {
+        if (keyReceiverOn) {
+            try {
+                unregisterReceiver(keyFromSmartKey);
+            } catch (Exception ignored) { }
+            keyReceiverOn = false;
+        }
+        super.onStop();
+        started = false;
+        if (Engine.ui == this) Engine.ui = null;
+        Announce.view = null;
+        if (!isInPictureInPictureMode()) Engine.setVideoDisabled(true);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (searchRow.getVisibility() == View.VISIBLE) {
+            closeSearch();
+            listView.requestFocus();
+            return;
+        }
+        if (full) {
+            toggleFull();
+            return;
+        }
+        if (!back.isEmpty()) {
+            State prev = back.pop();
+            ++loadToken;
+            show(prev);
+            say(prev.title);
+            return;
+        }
+        if (tab != T_HOME) {
+            selectTab(T_HOME, true);
+            return;
+        }
+        moveTaskToBack(true);
+    }
+
+    // ---------- Engine.Ui ----------
+
+    @Override
+    public void say(String text) {
+        if (text == null || text.isEmpty()) return;
+        if (screenReader()) listView.announceForAccessibility(text);
+        else Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void changed() {
+        boolean playing = Engine.playing();
+        bPlay.setText(playing ? L.t("Пауза") : L.t("Грати"));
+        bMute.setText(Engine.muted() ? L.t("Увімкнути звук") : L.t("Без звуку"));
+        Item c = Engine.current();
+        nowText.setText(c == null ? L.t("Нічого не грає") : (playing ? L.t("Грає: ") : L.t("Вибрано: ")) + c.title);
+        layoutPlayer();
+    }
+
+    // ---------- Клавіші ----------
+
+    private String downAction;
+    /** Утримання вже спрацювало (підказка, перемотка, завантаження) — відпускання нічого не робить. */
+    private boolean held;
+    private long lastSeekAt;
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        keyAt = android.os.SystemClock.uptimeMillis();
+        if (full && e.getAction() == KeyEvent.ACTION_DOWN) showControlsTemporarily();
+        int code = e.getKeyCode();
+        boolean typing = getCurrentFocus() == searchEdit && searchRow.getVisibility() == View.VISIBLE
+                && (e.isPrintingKey() || code == KeyEvent.KEYCODE_DEL);
+        String a = typing ? null : Keys.action(this, code);
+        if (a == null) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) {
+                downAction = a;
+                held = false;
+                lastSeekAt = 0;
+                return true;
+            }
+            long dt = e.getEventTime() - e.getDownTime();
+            if (dt < 600 || !a.equals(downAction)) return true;
+            if (Keys.PREV.equals(a) || Keys.NEXT.equals(a)) {
+                // Перемотка, поки клавішу тримають: крок кожні півсекунди.
+                long now = e.getEventTime();
+                if (now - lastSeekAt >= 500) {
+                    lastSeekAt = now;
+                    Engine.step(this, Keys.NEXT.equals(a) ? 1 : -1);
+                }
+                held = true;
+            } else if (!held) {
+                held = true;
+                if (Keys.hasHold(a)) hold(a);
+                else say(Keys.name(a));
+            }
+            return true;
+        }
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+            if (a.equals(downAction)) {
+                if (!held) perform(a);
+                else if (Keys.PREV.equals(a) || Keys.NEXT.equals(a)) say(Engine.position());
+            }
+            downAction = null;
+            return true;
+        }
+        return true;
+    }
+
+    private void seekStep(int dir) {
+        Engine.step(this, dir);
+        say((dir > 0 ? L.t("Вперед") : L.t("Назад")) + " " + Cfg.seek(this) + " " + L.t("с") + ". " + Engine.position());
+    }
+
+    /** Дія утримання клавіші. */
+    private void hold(String a) {
+        switch (a) {
+            case Keys.PLAY: toggleMode(); break;
+            case Keys.PREV: seekStep(-1); break;
+            case Keys.NEXT: seekStep(1); break;
+            case Keys.DL_AUDIO:
+            case Keys.ZONE_UP: downloadTarget(false); break;
+            case Keys.DL_VIDEO:
+            case Keys.ZONE_DOWN: downloadTarget(true); break;
+            case Keys.TAB_PREV: openSearch(); break;
+            case Keys.TAB_NEXT: toggleFull(); break;
+            case Keys.MUTE: voice(); break;
+            case Keys.INFO: say(Engine.toggleRepeat(this) ? L.t("Повтор увімкнено") : L.t("Повтор вимкнено")); break;
+            default: say(Keys.name(a));
+        }
+    }
+
+    private void perform(String a) {
+        switch (a) {
+            case Keys.TAB_PREV: moveCursor(-1); break;
+            case Keys.TAB_NEXT: moveCursor(1); break;
+            case Keys.SEARCH: openSearch(); break;
+            case Keys.PREV: Engine.prev(); break;
+            case Keys.PLAY: Engine.toggle(this); break;
+            case Keys.NEXT: Engine.next(); break;
+            case Keys.BACK10: seekStep(-1); break;
+            case Keys.FWD10: seekStep(1); break;
+            case Keys.FULL: toggleFull(); break;
+            case Keys.VOICE: voice(); break;
+            case Keys.REPEAT: say(Engine.toggleRepeat(this) ? L.t("Повтор увімкнено") : L.t("Повтор вимкнено")); break;
+            case Keys.INFO: say(Engine.info()); break;
+            case Keys.PIP: enterPip(); break;
+            case Keys.MODE: toggleMode(); break;
+            case Keys.MUTE: say(Engine.toggleMute(this) ? L.t("Звук вимкнено") : L.t("Звук увімкнено")); break;
+            case Keys.ZONE_UP: moveZone(-1); break;
+            case Keys.ZONE_DOWN: moveZone(1); break;
+            case Keys.DL_AUDIO: say(L.t("Утримайте клавішу, щоб завантажити аудіо")); break;
+            case Keys.DL_VIDEO: say(L.t("Утримайте клавішу, щоб завантажити відео")); break;
+            default: break;
+        }
+    }
+
+    private boolean inside(View v, View parent) {
+        while (v != null) {
+            if (v == parent) return true;
+            v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        }
+        return false;
+    }
+
+    /** Видимі кнопки керування по порядку. */
+    private List<View> controls() {
+        List<View> out = new ArrayList<>();
+        for (LinearLayout row : new LinearLayout[]{ctlRow1, ctlRow2, ctlRow3}) {
+            if (row.getVisibility() != View.VISIBLE) continue;
+            for (int k = 0; k < row.getChildCount(); k++) {
+                if (row.getChildAt(k).getVisibility() == View.VISIBLE) out.add(row.getChildAt(k));
+            }
+        }
+        return out;
+    }
+
+    private void focusView(View v) {
+        allowZoneChange();
+        v.requestFocus();
+        v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        if (!screenReader() && v instanceof TextView) say(((TextView) v).getText().toString());
+    }
+
+    /** 1 і 3: якщо фокус на кнопках керування — ходити по них, інакше — по вкладках (утримання 5 відкриває). */
+    private void moveCursor(int dir) {
+        View f = getCurrentFocus();
+        if (f != null && inside(f, zCtl) && !ctlHidden()) {
+            List<View> c = controls();
+            int i = c.indexOf(f);
+            int n = Math.max(0, Math.min(c.size() - 1, (i < 0 ? 0 : i + dir)));
+            if (!c.isEmpty()) focusView(c.get(n));
+            return;
+        }
+        int cur = tab;
+        for (int k = 0; k < tabBtn.length; k++) if (tabBtn[k] == f) cur = k;
+        int n = Math.max(0, Math.min(tabBtn.length - 1, cur + dir));
+        tabCursor = true;
+        focusView(tabBtn[n]);
+        tabCursor = false;
+    }
+
+    private String zoneName(int z) {
+        return z == Z_TABS ? L.t("Вкладки") : z == Z_LIST ? L.t("Ролики") : L.t("Керування");
+    }
+
+    /** 7 / 9: перейти в зону вище або нижче (вкладки — ролики — керування). */
+    private void moveZone(int dir) {
+        View f = getCurrentFocus();
+        int cur = curZone;
+        if (f != null) cur = inside(f, zTabs) ? Z_TABS : inside(f, zList) ? Z_LIST : inside(f, zCtl) ? Z_CTL : cur;
+        if (cur < 0) cur = Z_LIST;
+        List<Integer> zs = new ArrayList<>();
+        if (zTabs.getVisibility() == View.VISIBLE) zs.add(Z_TABS);
+        if (zList.getVisibility() == View.VISIBLE) zs.add(Z_LIST);
+        if (zCtl.getVisibility() == View.VISIBLE && !ctlHidden()) zs.add(Z_CTL);
+        int i = zs.indexOf(cur);
+        int n = Math.max(0, Math.min(zs.size() - 1, (i < 0 ? 0 : i + dir)));
+        if (zs.isEmpty()) return;
+        int z = zs.get(n);
+        View target;
+        if (z == Z_TABS) target = tabBtn[tab];
+        else if (z == Z_CTL) target = bPlay;
+        else {
+            int pos = Math.max(0, listView.getFirstVisiblePosition());
+            View row = listView.getChildAt(0);
+            if (row != null) {
+                listView.setSelection(pos);
+                listView.requestFocus();
+                target = row;
+            } else target = hdrList;
+        }
+        curZone = z;
+        focusView(target);
+        if (!screenReader()) say(zoneName(z));
+    }
+
+    /** Аудіо ↔ відео; ролик продовжується з того самого місця. */
+    private void toggleMode() {
+        Cfg.put(this, Cfg.MODE, Cfg.audio(this) ? "video" : "audio");
+        applyMode();
+        say(Cfg.audio(this) ? L.t("Режим аудіо") : L.t("Режим відео"));
+        refreshSettings();
+    }
+
+    /** Натиснути кнопку, вкладку чи пункт списку, на якому фокус. */
+    private void pressFocused() {
+        View f = getCurrentFocus();
+        if (f == null) return;
+        if (f == listView) {
+            int pos = listView.getSelectedItemPosition();
+            if (pos >= 0) click(pos);
+            return;
+        }
+        for (int k = 0; k < tabBtn.length; k++) {
+            if (tabBtn[k] == f) {
+                selectTab(k, true);
+                return;
+            }
+        }
+        f.performClick();
+    }
+
+    /** Утримання 7 / 9: завантажити ролик, вибраний у списку, або той, що грає. */
+    private void downloadTarget(boolean video) {
+        Item it = null;
+        if (getCurrentFocus() == listView) {
+            int pos = listView.getSelectedItemPosition();
+            if (pos >= 0 && pos < st.items.size() && st.items.get(pos).kind == Item.VIDEO) it = st.items.get(pos);
+        }
+        if (it == null) it = Engine.current();
+        if (it == null || it.kind != Item.VIDEO || !it.url.startsWith("http")) {
+            say(L.t("Спочатку виберіть ролик"));
+            return;
+        }
+        download(it, video);
+    }
+
+    // ---------- Налаштування ----------
+
+    private static final String[] VQ_KEYS = {"auto", "144", "240", "360", "480", "720", "1080", "save"};
+    private static final String[] VQ_NAMES = {"Авто", "144p", "240p", "360p", "480p", "720p", "1080p", "Економія трафіку"};
+    private static final String[] AQ_NAMES = {"Низька", "Середня", "Висока"};
+    private static final float[] SPEEDS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f};
+    private static final int[] SUB_H = {1, 3, 6, 12, 24, 0};
+    private static final String[] SUB_NAMES = {"Щогодини", "Кожні 3 години", "Кожні 6 годин", "Кожні 12 годин", "Раз на добу", "Не перевіряти"};
+    private static final String[] END_KEYS = {"next", "repeat", "stop"};
+    private static final String[] END_NAMES = {"Грати наступний", "Повторити цей", "Зупинитися"};
+    private static final String[] FMT_KEYS = {"m4a", "opus", "mp3"};
+    private static final String[] FMT_NAMES = {"M4A", "Opus", "MP3"};
+    private static final String[] VFMT_KEYS = {"mp4", "webm"};
+    private static final String[] VFMT_NAMES = {"MP4", "WebM"};
+    private static final String[] DLVQ_KEYS = {"play", "144", "240", "360", "480", "720", "1080", "best"};
+    private static final String[] DLVQ_NAMES = {"Як для перегляду", "144p", "240p", "360p", "480p", "720p", "1080p", "Найкраща"};
+    private static final String[] DLAQ_NAMES = {"Низька (MP3 128 кбіт/с)", "Середня (MP3 192 кбіт/с)", "Висока (MP3 320 кбіт/с)"};
+    private static final int[] SEEKS = {5, 10, 15, 20, 30, 60};
+
+    private static int indexOf(String[] a, String v) {
+        for (int k = 0; k < a.length; k++) if (a[k].equals(v)) return k;
+        return 0;
+    }
+
+    private String yesNo(boolean b) {
+        return b ? L.t("так") : L.t("ні");
+    }
+
+    private String speedName(float s) {
+        return String.format(Locale.US, "%s", s).replaceAll("\\.0$", "").replace('.', ',');
+    }
+
+    /** Розгорнуті розділи налаштувань (при переході на іншу вкладку все згортається). */
+    private final java.util.Set<String> openGroups = new java.util.HashSet<>();
+
+    private void group(List<Item> l, String key, String name, List<Item> children) {
+        boolean open = openGroups.contains(key);
+        l.add(Item.action(L.t(name) + (open ? L.t(", розгорнуто") : L.t(", згорнуто")) + ", " + L.count(children.size()), "grp:" + key));
+        if (open) {
+            for (Item c : children) {
+                c.time = -2;
+                l.add(c);
+            }
+        }
+    }
+
+    private Item opt(String name, String value, String code) {
+        return Item.action(L.t(name) + ": " + value, code);
+    }
+
+    private void showSettings() {
+        List<Item> l = new ArrayList<>();
+        String mode = Cfg.mode(this);
+
+        List<Item> play = new ArrayList<>();
+        play.add(opt(L.t("Режим"), ("video".equals(mode) ? L.t("відео") : L.t("аудіо"))
+                + (Cfg.modeAlways(this) ? "" : L.t(", питати при запуску")), "set:mode"));
+        play.add(opt(L.t("Якість відео"), L.t(VQ_NAMES[indexOf(VQ_KEYS, Cfg.vq(this))]), "set:vq"));
+        play.add(opt(L.t("Якість звуку"), L.t(AQ_NAMES[Math.max(0, Math.min(2, Cfg.aq(this)))]), "set:aq"));
+        play.add(opt(L.t("Швидкість"), speedName(Cfg.speed(this)), "set:speed"));
+        play.add(opt(L.t("Крок перемотки"), Cfg.seek(this) + " " + L.t("с"), "set:seek"));
+        play.add(opt(L.t("Після кінця ролика"), L.t(END_NAMES[indexOf(END_KEYS, Cfg.end(this))]), "set:end"));
+        play.add(opt(L.t("Повтор ролика"), yesNo(Cfg.repeat(this)), "set:repeat"));
+        play.add(opt(L.t("Продовжувати останній ролик при запуску"), yesNo(Cfg.resume(this)), "set:resume"));
+        play.add(opt(L.t("Маленьке вікно, коли виходите на головний екран"), yesNo(Cfg.pipAuto(this)), "set:pip"));
+        play.add(opt(L.t("На весь екран, коли телефон повернули боком"), yesNo(Cfg.autoRotate(this)), "set:autorot"));
+        int hd = Cfg.hideDelay(this);
+        play.add(opt(L.t("Ховати кнопки на весь екран через"), hd == 0 ? L.t("не ховати") : hd + " " + L.t("с"), "set:hide"));
+        group(l, "play", L.t("Відтворення"), play);
+
+        List<Item> look = new ArrayList<>();
+        look.add(opt(L.t("Фон"), L.t(BG_NAMES[indexOf(BG_KEYS, Cfg.p(this).getString(BG_PREF, "wheat"))]), "set:bg"));
+        look.add(opt(L.t("Показувати канал"), yesNo(Item.showCh), "set:show_ch"));
+        look.add(opt(L.t("Показувати тривалість"), yesNo(Item.showDur), "set:show_dur"));
+        look.add(opt(L.t("Показувати, коли опубліковано"), yesNo(Item.showDate), "set:show_date"));
+        look.add(opt(L.t("Показувати кількість переглядів"), yesNo(Item.showViews), "set:show_views"));
+        group(l, "look", L.t("Вигляд і підписи до роликів"), look);
+
+        List<Item> lang = new ArrayList<>();
+        String lc = Cfg.p(this).getString(L.PREF, "");
+        lang.add(opt(L.t("Мова програми"), L.t(L.NAMES[Math.max(0, java.util.Arrays.asList(L.CODES).indexOf(lc))]), "set:lang"));
+        lang.add(opt(L.t("Перекладати назви роликів"), yesNo(Translate.on(this)), "set:translate"));
+        group(l, "lang", L.t("Мова і переклад"), lang);
+
+        List<Item> sub = new ArrayList<>();
+        sub.add(opt(L.t("Перевіряти нові відео з підписок"), L.t(SUB_NAMES[indexOfInt(SUB_H, Cfg.subHours(this))]), "set:subs"));
+        group(l, "subs", L.t("Підписки"), sub);
+
+        List<Item> dl = new ArrayList<>();
+        dl.add(opt(L.t("Відео: формат"), VFMT_NAMES[indexOf(VFMT_KEYS, Cfg.dlVfmt(this))], "set:dlvfmt"));
+        dl.add(opt(L.t("Відео: якість"), L.t(DLVQ_NAMES[indexOf(DLVQ_KEYS, Cfg.dlVq(this))]), "set:dlvq"));
+        dl.add(opt(L.t("Аудіо: формат"), FMT_NAMES[indexOf(FMT_KEYS, Cfg.dlFmt(this))], "set:fmt"));
+        dl.add(opt(L.t("Аудіо: якість"), L.t(DLAQ_NAMES[Math.max(0, Math.min(2, Cfg.dlAq(this)))]), "set:dlaq"));
+        dl.add(opt(L.t("Робота у фоні без обмежень батареї"), yesNo(Cfg.batteryFree(this)), "set:battery"));
+        group(l, "dl", L.t("Завантаження"), dl);
+
+        List<Item> keys = new ArrayList<>();
+        keys.add(opt(L.t("Призначити клавішу голосового пошуку"), Keys.keyName(Keys.get(this, Keys.VOICE)), "set:key:" + Keys.VOICE));
+        keys.add(Item.action(L.t("Клавіші: призначення всіх дій"), "set:keys"));
+        keys.add(opt(L.t("Гортання жестами не виходить за межі зони"), yesNo(Cfg.p(this).getBoolean(ZONE_LOCK, true)), "set:zone"));
+        keys.add(opt(L.t("Кнопки керування для скрінрідера"), L.t(CTL_NAMES[Math.max(0, Math.min(2, Cfg.ctlReader(this)))]), "set:ctlsr"));
+        group(l, "keys", L.t("Клавіші і жести"), keys);
+
+        List<Item> upd = new ArrayList<>();
+        upd.add(opt(L.t("Автооновлення"), yesNo(Updater.autoOn(this)), "set:auto"));
+        upd.add(Item.action(L.t("Перевірити оновлення зараз. Збірка ") + BuildConfig.VERSION_CODE, "set:update"));
+        upd.add(opt(L.t("Журнал роботи"), Journal.isOn(this) ? L.t("увімкнено") : L.t("вимкнено"), "set:journal"));
+        upd.add(Item.action(L.t("Надіслати журнал розробнику"), "set:send"));
+        upd.add(Item.action(L.t("Очистити журнал"), "set:clear"));
+        group(l, "upd", L.t("Оновлення і журнал"), upd);
+
+        l.add(Item.action(L.t("Про програму"), "set:about"));
+        State s = state(L.t("Налаштування"), "settings", l, null);
+        if ("settings".equals(st.key)) s.pos = listView.getFirstVisiblePosition();
+        show(s);
+    }
+
+    /** Розгорнути або згорнути розділ; фокус лишається на заголовку розділу. */
+    private void toggleGroup(String key) {
+        int pos = -1;
+        for (int k = 0; k < st.items.size(); k++) if (("grp:" + key).equals(st.items.get(k).extra)) pos = k;
+        if (!openGroups.remove(key)) openGroups.add(key);
+        int first = listView.getFirstVisiblePosition();
+        if ("keys".equals(st.key)) showKeys();
+        else showSettings();
+        listView.setSelectionFromTop(first, 0);
+        say(openGroups.contains(key) ? L.t("Розгорнуто") : L.t("Згорнуто"));
+        final int p = pos;
+        if (p >= 0) main.postDelayed(() -> {
+            View v = listView.getChildAt(p - listView.getFirstVisiblePosition());
+            if (v != null) {
+                allowZoneChange();
+                v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+            }
+        }, 150);
+    }
+
+    private static int indexOfInt(int[] a, int v) {
+        for (int k = 0; k < a.length; k++) if (a[k] == v) return k;
+        return 1;
+    }
+
+    private interface Pick {
+        void pick(int which);
+    }
+
+    private void choose(String title, String[] names, int checked, Pick p) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setSingleChoiceItems(names, checked, (d, w) -> {
+                    d.dismiss();
+                    p.pick(w);
+                    refreshSettings();
+                })
+                .setNegativeButton(L.t("Скасувати"), null)
+                .show();
+    }
+
+    private void refreshSettings() {
+        if (tab == T_SET && "settings".equals(st.key)) {
+            int pos = listView.getSelectedItemPosition();
+            showSettings();
+            if (pos >= 0) listView.setSelection(pos);
+        }
+    }
+
+    private void setting(String k) {
+        switch (k) {
+            case "mode":
+                choose(L.t("Режим"), new String[]{L.t("Аудіо, завжди"), L.t("Відео, завжди"), L.t("Питати при кожному запуску")},
+                        Cfg.modeAlways(this) ? ("video".equals(Cfg.mode(this)) ? 1 : 0) : 2, w -> {
+                            if (w == 2) {
+                                Cfg.put(this, Cfg.MODE_ALWAYS, false);
+                            } else {
+                                Cfg.put(this, Cfg.MODE, w == 1 ? "video" : "audio");
+                                Cfg.put(this, Cfg.MODE_ALWAYS, true);
+                                applyMode();
+                            }
+                        });
+                break;
+            case "vq":
+                choose(L.t("Якість відео"), L.all(VQ_NAMES), indexOf(VQ_KEYS, Cfg.vq(this)), w -> Cfg.put(this, Cfg.VQ, VQ_KEYS[w]));
+                break;
+            case "aq":
+                choose(L.t("Якість звуку"), L.all(AQ_NAMES), Cfg.aq(this), w -> Cfg.put(this, Cfg.AQ, w));
+                break;
+            case "speed": {
+                String[] n = new String[SPEEDS.length];
+                int cur = 2;
+                for (int i = 0; i < SPEEDS.length; i++) {
+                    n[i] = speedName(SPEEDS[i]) + (SPEEDS[i] == 1f ? L.t(", звичайна") : "");
+                    if (Math.abs(SPEEDS[i] - Cfg.speed(this)) < 0.01) cur = i;
+                }
+                choose(L.t("Швидкість"), n, cur, w -> {
+                    Cfg.put(this, Cfg.SPEED, SPEEDS[w]);
+                    Engine.applySettings(this);
+                });
+                break;
+            }
+            case "end":
+                choose(L.t("Після кінця ролика"), L.all(END_NAMES), indexOf(END_KEYS, Cfg.end(this)), w -> Cfg.put(this, Cfg.END, END_KEYS[w]));
+                break;
+            case "repeat":
+                Engine.toggleRepeat(this);
+                refreshSettings();
+                say(L.t("Повтор ") + (Cfg.repeat(this) ? L.t("увімкнено") : L.t("вимкнено")));
+                break;
+            case "resume":
+                Cfg.put(this, Cfg.RESUME, !Cfg.resume(this));
+                refreshSettings();
+                break;
+            case "pip":
+                Cfg.put(this, Cfg.PIP_AUTO, !Cfg.pipAuto(this));
+                refreshSettings();
+                break;
+            case "ctlsr":
+                choose(L.t("Кнопки керування для скрінрідера"), L.all(CTL_NAMES), Math.max(0, Math.min(2, Cfg.ctlReader(this))), w -> {
+                    Cfg.put(this, Cfg.CTL_READER, w);
+                    applyCtlForReader();
+                    refreshSettings();
+                });
+                break;
+            case "autorot":
+                Cfg.p(this).edit().putBoolean(Cfg.AUTO_ROTATE, !Cfg.autoRotate(this)).apply();
+                refreshSettings();
+                break;
+            case "hide": {
+                String[] n = new String[HIDE_DELAYS.length];
+                int cur = 2;
+                for (int i = 0; i < HIDE_DELAYS.length; i++) {
+                    n[i] = HIDE_DELAYS[i] == 0 ? L.t("не ховати") : HIDE_DELAYS[i] + " " + L.t("с");
+                    if (HIDE_DELAYS[i] == Cfg.hideDelay(this)) cur = i;
+                }
+                choose(L.t("Ховати кнопки на весь екран через"), n, cur, w -> Cfg.put(this, Cfg.HIDE_DELAY, HIDE_DELAYS[w]));
+                break;
+            }
+            case "subs":
+                choose(L.t("Перевіряти нові відео"), L.all(SUB_NAMES), indexOfInt(SUB_H, Cfg.subHours(this)), w -> {
+                    Cfg.put(this, Cfg.SUB_HOURS, SUB_H[w]);
+                    Subs.schedule(this);
+                });
+                break;
+            case "fmt":
+                choose(L.t("Формат звуку для завантаження"), FMT_NAMES, indexOf(FMT_KEYS, Cfg.dlFmt(this)), w -> Cfg.put(this, Cfg.DL_FMT, FMT_KEYS[w]));
+                break;
+            case "keys":
+                showKeys();
+                break;
+            case "seek": {
+                String[] n = new String[SEEKS.length];
+                int cur = 1;
+                for (int i = 0; i < SEEKS.length; i++) {
+                    n[i] = SEEKS[i] + " " + L.t("с");
+                    if (SEEKS[i] == Cfg.seek(this)) cur = i;
+                }
+                choose(L.t("Крок перемотки"), n, cur, w -> Cfg.put(this, Cfg.SEEK, SEEKS[w]));
+                break;
+            }
+            case "bg":
+                choose(L.t("Фон"), L.all(BG_NAMES), indexOf(BG_KEYS, Cfg.p(this).getString(BG_PREF, "wheat")), w -> {
+                    Cfg.put(this, BG_PREF, BG_KEYS[w]);
+                    applyBackground();
+                });
+                break;
+            case "show_ch":
+            case "show_dur":
+            case "show_date":
+            case "show_views":
+                Cfg.put(this, k, !Cfg.p(this).getBoolean(k, true));
+                Item.loadFlags(this);
+                refreshSettings();
+                break;
+            case "battery":
+                Cfg.askBatteryFree(this);
+                break;
+            case "dlvfmt":
+                choose(L.t("Відео: формат"), VFMT_NAMES, indexOf(VFMT_KEYS, Cfg.dlVfmt(this)), w -> Cfg.put(this, Cfg.DL_VFMT, VFMT_KEYS[w]));
+                break;
+            case "dlvq":
+                choose(L.t("Відео: якість"), L.all(DLVQ_NAMES), indexOf(DLVQ_KEYS, Cfg.dlVq(this)), w -> Cfg.put(this, Cfg.DL_VQ, DLVQ_KEYS[w]));
+                break;
+            case "dlaq":
+                choose(L.t("Аудіо: якість"), L.all(DLAQ_NAMES), Math.max(0, Math.min(2, Cfg.dlAq(this))), w -> Cfg.put(this, Cfg.DL_AQ, w));
+                break;
+            case "lang": {
+                String cur = Cfg.p(this).getString(L.PREF, "");
+                choose(L.t("Мова програми"), L.all(L.NAMES), Math.max(0, java.util.Arrays.asList(L.CODES).indexOf(cur)), w -> {
+                    Cfg.put(this, L.PREF, L.CODES[w]);
+                    L.init(this);
+                    Engine.bg.execute(Yt::relocalize);
+                    Library.save(this, Library.HOME, new ArrayList<>());
+                    recreate();
+                });
+                break;
+            }
+            case "translate":
+                Cfg.put(this, Translate.PREF, !Translate.on(this));
+                refreshSettings();
+                say(Translate.on(this) ? L.t("Переклад назв увімкнено") : L.t("Переклад назв вимкнено"));
+                break;
+            case "zone":
+                Cfg.put(this, ZONE_LOCK, !Cfg.p(this).getBoolean(ZONE_LOCK, true));
+                refreshSettings();
+                break;
+            case "auto":
+                Cfg.put(this, Updater.PREF_AUTO, !Updater.autoOn(this));
+                refreshSettings();
+                break;
+            case "update":
+                Updater.check(this, true, this::say);
+                break;
+            case "journal":
+                Cfg.put(this, "journal", !Journal.isOn(this));
+                refreshSettings();
+                break;
+            case "send":
+                sendJournal();
+                break;
+            case "clear":
+                Journal.clear(this);
+                say(L.t("Журнал очищено"));
+                break;
+            case "about":
+                new AlertDialog.Builder(this)
+                        .setTitle(L.t("Ніка Плейстрім") + ", " + L.t("збірка") + " " + BuildConfig.VERSION_CODE)
+                        .setMessage(L.t("Безкоштовна програма для перегляду і прослуховування YouTube без входу і без реклами, зручна з Нікою і кнопковим телефоном.")
+                                + "\n\n" + L.t("Розробник: Володимир Шубинець") + "\n" + L.t("Спонсор проєкту: Анатолій Соломаха")
+                                + "\n\n" + L.t("Відкритий код, ліцензія GNU GPL 3. Використано бібліотеку NewPipeExtractor")
+                                + " " + BuildConfig.NPE_VERSION + " (TeamNewPipe, GPL 3), Media3 ExoPlayer (Apache 2.0). "
+                                + L.t("Програма не пов'язана з YouTube, TikTok чи Google."))
+                        .setPositiveButton(L.t("Закрити"), null)
+                        .show();
+                break;
+            default:
+                if (k.startsWith("key:")) assignKey(k.substring(4));
+                else if ("keys_reset".equals(k)) {
+                    Keys.reset(this);
+                    say(L.t("Клавіші як спочатку"));
+                    showKeys();
+                }
+        }
+    }
+
+    private void showKeys() {
+        List<Item> l = new ArrayList<>();
+        for (int g = 0; g < Keys.GROUPS.length; g++) {
+            List<Item> ch = new ArrayList<>();
+            for (int k = 1; k < Keys.GROUPS[g].length; k++) {
+                String a = Keys.GROUPS[g][k];
+                ch.add(Item.action(Keys.name(a) + ": " + Keys.keyName(Keys.get(this, a)), "set:key:" + a));
+            }
+            group(l, "k" + g, L.t(Keys.GROUPS[g][0]), ch);
+        }
+        l.add(Item.action(L.t("Повернути клавіші як спочатку"), "set:keys_reset"));
+        State s = state(L.t("Клавіші"), "keys", l, null);
+        if ("keys".equals(st.key)) {
+            s.pos = listView.getFirstVisiblePosition();
+            show(s);
+        } else push(s);
+    }
+
+    private void assignKey(String a) {
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(Keys.name(a))
+                .setMessage(L.t("Натисніть клавішу, яку призначити. Зараз: ") + Keys.keyName(Keys.get(this, a))
+                        + L.t(". Кнопка «Прибрати» знімає клавішу."))
+                .setNeutralButton(L.t("Прибрати"), (x, w) -> {
+                    Cfg.put(this, "key_" + a, 0);
+                    afterKeys();
+                })
+                .setNegativeButton(L.t("Скасувати"), null)
+                .create();
+        d.setOnKeyListener((x, code, ev) -> {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                    || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                return false;
+            }
+            if (ev.getAction() == KeyEvent.ACTION_UP) {
+                Keys.set(this, a, code);
+                d.dismiss();
+                say(Keys.name(a) + L.t(": клавіша ") + Keys.keyName(code));
+                afterKeys();
+            }
+            return true;
+        });
+        d.show();
+    }
+
+    private void afterKeys() {
+        if ("keys".equals(st.key)) showKeys();
+        else refreshSettings();
+    }
+
+    private void sendJournal() {
+        EditText note = new EditText(this);
+        note.setHint(L.t("Що сталося (можна не писати)"));
+        note.setContentDescription(L.t("Що сталося"));
+        new AlertDialog.Builder(this)
+                .setTitle(L.t("Надіслати журнал розробнику"))
+                .setView(note)
+                .setPositiveButton(L.t("Надіслати"), (x, w) -> {
+                    String n = note.getText().toString();
+                    say(L.t("Надсилаю журнал"));
+                    Engine.bg.execute(() -> {
+                        String r = LogSend.send(this, n);
+                        main.post(() -> say(r == null ? L.t("Журнал надіслано. Дякуємо!") : L.t("Не вдалося надіслати: ") + r));
+                    });
+                })
+                .setNegativeButton(L.t("Скасувати"), null)
+                .show();
+    }
+}
