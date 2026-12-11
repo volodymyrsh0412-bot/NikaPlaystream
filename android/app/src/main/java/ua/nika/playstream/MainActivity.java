@@ -389,7 +389,6 @@ public class MainActivity extends Activity implements Engine.Ui {
         flp.setMargins(dp(8), dp(8), dp(8), dp(8));
         playerBox.addView(bFullIcon, flp);
         lastOrientation = getResources().getConfiguration().orientation;
-        content.addView(playerBox, new LinearLayout.LayoutParams(-1, 0));
 
         zTabs = new Zone(Z_TABS);
         hdrTabs = heading(L.t("Вкладки"));
@@ -414,6 +413,8 @@ public class MainActivity extends Activity implements Engine.Ui {
         }
         zTabs.addView(tabsRow);
         content.addView(zTabs);
+        // Версія 9: відео під вкладками; вкладки завжди вгорі, кнопки керування — внизу.
+        content.addView(playerBox, new LinearLayout.LayoutParams(-1, 0));
 
         zList = new Zone(Z_LIST);
         searchRow = new LinearLayout(this);
