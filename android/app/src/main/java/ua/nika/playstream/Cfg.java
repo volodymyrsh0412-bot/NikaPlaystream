@@ -75,6 +75,12 @@ final class Cfg {
     static String dlVfmt(Context c) { return p(c).getString(DL_VFMT, "mp4"); }
     static String dlVq(Context c) { return p(c).getString(DL_VQ, "play"); }
     static int seek(Context c) { return p(c).getInt(SEEK, 10); }
+    /** Версія 8: на весь екран, коли телефон повернули боком. */
+    static final String AUTO_ROTATE = "auto_rotate";
+    static boolean autoRotate(Context c) { return p(c).getBoolean(AUTO_ROTATE, true); }
+    /** Версія 8: через скільки секунд ховати кнопки на весь екран (0 — не ховати). */
+    static final String HIDE_DELAY = "hide_delay";
+    static int hideDelay(Context c) { return p(c).getInt(HIDE_DELAY, 5); }
 
     static void put(Context c, String k, String v) { p(c).edit().putString(k, v).apply(); }
     static void put(Context c, String k, int v) { p(c).edit().putInt(k, v).apply(); }

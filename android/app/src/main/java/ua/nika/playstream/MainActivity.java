@@ -19,6 +19,7 @@ import android.text.InputType;
 import android.util.Rational;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -69,6 +70,13 @@ public class MainActivity extends Activity implements Engine.Ui {
     private EditText searchEdit;
     private ListView listView;
     private Button bPlay, bFull, bPip, bMute;
+    /** Версія 8: кнопка-значок «на весь екран» у кутку відео. */
+    private android.widget.ImageButton bFullIcon;
+    /** На весь екран увімкнено поворотом телефона (тоді поворот назад вимикає). */
+    private boolean fullByRotation = false;
+    private int lastOrientation = Configuration.ORIENTATION_UNDEFINED;
+    private boolean controlsShown = true;
+    static final int[] HIDE_DELAYS = {2, 3, 5, 10, 15, 0};
 
     private int tab = T_HOME;
     private boolean full = false;
@@ -367,6 +375,20 @@ public class MainActivity extends Activity implements Engine.Ui {
         playerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         playerView.setOnClickListener(v -> showControlsTemporarily());
         playerBox.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
+        // Версія 8: значок «на весь екран» (квадрат зі стрілками) у правому нижньому куті відео.
+        bFullIcon = new android.widget.ImageButton(this);
+        bFullIcon.setImageResource(R.drawable.ic_fullscreen);
+        bFullIcon.setContentDescription(L.t("На весь екран"));
+        android.graphics.drawable.GradientDrawable fb = new android.graphics.drawable.GradientDrawable();
+        fb.setColor(Color.argb(140, 0, 0, 0));
+        fb.setCornerRadius(dp(8));
+        bFullIcon.setBackground(fb);
+        bFullIcon.setPadding(dp(10), dp(10), dp(10), dp(10));
+        bFullIcon.setOnClickListener(v -> toggleFull());
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM | Gravity.END);
+        flp.setMargins(dp(8), dp(8), dp(8), dp(8));
+        playerBox.addView(bFullIcon, flp);
+        lastOrientation = getResources().getConfiguration().orientation;
         content.addView(playerBox, new LinearLayout.LayoutParams(-1, 0));
 
         zTabs = new Zone(Z_TABS);
@@ -1206,17 +1228,28 @@ public class MainActivity extends Activity implements Engine.Ui {
     }
 
     private void toggleFull() {
+        setFull(!full, false);
+    }
+
+    /** Версія 8: on — на весь екран; byRotation — через поворот телефона (тоді екран не закріплюється боком). */
+    private void setFull(boolean on, boolean byRotation) {
+        if (on == full) return;
         if (Cfg.audio(this)) {
-            say(L.t("Повний екран є в режимі відео. Режим можна змінити в налаштуваннях."));
+            if (!byRotation) say(L.t("Повний екран є в режимі відео. Режим можна змінити в налаштуваннях."));
             return;
         }
-        full = !full;
+        full = on;
+        fullByRotation = on && byRotation;
         int g = full ? View.GONE : View.VISIBLE;
         zTabs.setVisibility(g);
         zList.setVisibility(g);
         if (full) searchRow.setVisibility(View.GONE);
         bFull.setText(full ? L.t("Згорнути") : L.t("На весь екран"));
-        setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        bFullIcon.setImageResource(full ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
+        bFullIcon.setContentDescription(full ? L.t("Згорнути") : L.t("На весь екран"));
+        if (!byRotation) {
+            setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
         View decor = getWindow().getDecorView();
         decor.setSystemUiVisibility(full ? (View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) : 0);
@@ -1227,17 +1260,51 @@ public class MainActivity extends Activity implements Engine.Ui {
     }
 
     private final Runnable hideControls = () -> {
-        if (full && !screenReader()) setControlsVisible(false);
+        if (full && Cfg.hideDelay(this) > 0) setControlsVisible(false);
     };
 
+    /** Версія 8: кнопки й панелі видно, поки торкаєтесь чи натискаєте клавіші; потім ховаються (час — у налаштуваннях). */
     private void showControlsTemporarily() {
         setControlsVisible(true);
         main.removeCallbacks(hideControls);
-        if (full && !screenReader()) main.postDelayed(hideControls, 4000);
+        int sec = Cfg.hideDelay(this);
+        if (full && sec > 0) main.postDelayed(hideControls, sec * 1000L);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (full && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            boolean wasHidden = !controlsShown;
+            showControlsTemporarily();
+            // Перше торкання лише показує кнопки, щоб випадково нічого не натиснути.
+            if (wasHidden) return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        // Дотик із читачем екрана (наведення) теж показує кнопки.
+        if (full && ev.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER) showControlsTemporarily();
+        return super.dispatchGenericMotionEvent(ev);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        int o = cfg.orientation;
+        if (o == lastOrientation) return;
+        lastOrientation = o;
+        if (inPip || !Cfg.autoRotate(this) || Cfg.audio(this)) return;
+        if (o == Configuration.ORIENTATION_LANDSCAPE && !full && Engine.hasMedia()) setFull(true, true);
+        else if (o == Configuration.ORIENTATION_PORTRAIT && full && fullByRotation) setFull(false, true);
+        else layoutPlayer();
     }
 
     private void setControlsVisible(boolean on) {
+        controlsShown = on;
         int v = on ? View.VISIBLE : View.GONE;
+        if (bFullIcon != null) bFullIcon.setVisibility(on && !Cfg.audio(this) ? View.VISIBLE : View.GONE);
         hdrCtl.setVisibility(v);
         nowText.setVisibility(v);
         ctlRow1.setVisibility(v);
@@ -1390,6 +1457,7 @@ public class MainActivity extends Activity implements Engine.Ui {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         keyAt = android.os.SystemClock.uptimeMillis();
+        if (full && e.getAction() == KeyEvent.ACTION_DOWN) showControlsTemporarily();
         int code = e.getKeyCode();
         boolean typing = getCurrentFocus() == searchEdit && searchRow.getVisibility() == View.VISIBLE
                 && (e.isPrintingKey() || code == KeyEvent.KEYCODE_DEL);
@@ -1664,6 +1732,9 @@ public class MainActivity extends Activity implements Engine.Ui {
         play.add(opt(L.t("Повтор ролика"), yesNo(Cfg.repeat(this)), "set:repeat"));
         play.add(opt(L.t("Продовжувати останній ролик при запуску"), yesNo(Cfg.resume(this)), "set:resume"));
         play.add(opt(L.t("Маленьке вікно, коли виходите на головний екран"), yesNo(Cfg.pipAuto(this)), "set:pip"));
+        play.add(opt(L.t("На весь екран, коли телефон повернули боком"), yesNo(Cfg.autoRotate(this)), "set:autorot"));
+        int hd = Cfg.hideDelay(this);
+        play.add(opt(L.t("Ховати кнопки на весь екран через"), hd == 0 ? L.t("не ховати") : hd + " " + L.t("с"), "set:hide"));
         group(l, "play", L.t("Відтворення"), play);
 
         List<Item> look = new ArrayList<>();
@@ -1810,6 +1881,20 @@ public class MainActivity extends Activity implements Engine.Ui {
                 Cfg.put(this, Cfg.PIP_AUTO, !Cfg.pipAuto(this));
                 refreshSettings();
                 break;
+            case "autorot":
+                Cfg.p(this).edit().putBoolean(Cfg.AUTO_ROTATE, !Cfg.autoRotate(this)).apply();
+                refreshSettings();
+                break;
+            case "hide": {
+                String[] n = new String[HIDE_DELAYS.length];
+                int cur = 2;
+                for (int i = 0; i < HIDE_DELAYS.length; i++) {
+                    n[i] = HIDE_DELAYS[i] == 0 ? L.t("не ховати") : HIDE_DELAYS[i] + " " + L.t("с");
+                    if (HIDE_DELAYS[i] == Cfg.hideDelay(this)) cur = i;
+                }
+                choose(L.t("Ховати кнопки на весь екран через"), n, cur, w -> Cfg.put(this, Cfg.HIDE_DELAY, HIDE_DELAYS[w]));
+                break;
+            }
             case "subs":
                 choose(L.t("Перевіряти нові відео"), L.all(SUB_NAMES), indexOfInt(SUB_H, Cfg.subHours(this)), w -> {
                     Cfg.put(this, Cfg.SUB_HOURS, SUB_H[w]);
