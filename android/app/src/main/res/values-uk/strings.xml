@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ніка Плейстрім</string>
+    <string name="sc_voice">Голосовий пошук</string>
+    <string name="sc_play">Грати або пауза</string>
+    <string name="sc_back">Назад 10 секунд</string>
+    <string name="sc_fwd">Вперед 10 секунд</string>
+    <string name="sc_next">Наступний ролик</string>
+    <string name="sc_prev">Попередній ролик</string>
+    <string name="sc_full">На весь екран або згорнути</string>
+    <string name="sc_pip">Маленьке вікно</string>
+    <string name="sc_repeat">Повтор</string>
+    <string name="sc_info">Що грає</string>
+</resources>
