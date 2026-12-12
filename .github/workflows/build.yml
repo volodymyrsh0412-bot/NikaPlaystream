@@ -1,0 +1,67 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  lame:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: actions/cache/restore@v4
+        with:
+          path: lame-out
+          key: lame-${{ hashFiles('tools/lame/*') }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          bash tools/lame/build_lame.sh 2>&1 | tee log-lame.txt
+          test -f lame-out/arm64-v8a/libnikalame.so
+      - if: steps.c.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: lame-out
+          key: lame-${{ hashFiles('tools/lame/*') }}
+      - uses: actions/upload-artifact@v4
+        with:
+          retention-days: 1
+          name: lame
+          path: lame-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 1
+          name: log-lame
+          path: log-lame.txt
+          if-no-files-found: ignore
+
+  build:
+    needs: [lame]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lame
+          path: lame-out
+      - run: |
+          if [ -f lame-out/arm64-v8a/libnikalame.so ]; then mkdir -p android/app/src/main/jniLibs/arm64-v8a && cp lame-out/arm64-v8a/libnikalame.so android/app/src/main/jniLibs/arm64-v8a/; echo "MP3: yes"; else echo "MP3: no"; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p android assembleDebug --no-daemon --stacktrace -PverCode=${{ github.run_number }} -PupdRepo=${{ github.repository }}
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk NikaPlaystream-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          retention-days: 3
+          name: NikaPlaystream-apk
+          path: NikaPlaystream-${{ github.run_number }}.apk

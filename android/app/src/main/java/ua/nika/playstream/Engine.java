@@ -1,0 +1,456 @@
+package ua.nika.playstream;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.ForwardingPlayer;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Програвач і черга. Один на всю програму: ним керують екран, сповіщення, кнопки гарнітури,
+ * Ніка і Ніка SmartKey (через CommandActivity).
+ */
+final class Engine {
+    interface Ui {
+        /** Повідомлення для озвучення. */
+        void say(String text);
+
+        /** Почав грати інший ролик або змінився стан. */
+        void changed();
+    }
+
+    static volatile Ui ui;
+
+    private static ExoPlayer player;
+    private static Player sessionPlayer;
+    private static Context app;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    static final ExecutorService bg = Executors.newFixedThreadPool(3);
+
+    private static final List<Item> queue = new ArrayList<>();
+    private static int index = -1;
+    private static Item current;
+    private static List<Item> related = new ArrayList<>();
+    private static boolean loadedAudioOnly = true;
+    private static int loadToken = 0;
+    private static ListenableFuture<MediaController> controller;
+
+    private Engine() { }
+
+    static synchronized ExoPlayer player(Context c) {
+        if (player == null) {
+            app = c.getApplicationContext();
+            L.init(app);
+            player = new ExoPlayer.Builder(app)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                            .build(), true)
+                    .setHandleAudioBecomingNoisy(true)
+                    .setWakeMode(C.WAKE_MODE_NETWORK)
+                    .build();
+            player.addListener(new Player.Listener() {
+                @Override
+                public void onPlaybackStateChanged(int state) {
+                    if (state == Player.STATE_ENDED) onEnded();
+                    notifyUi();
+                }
+
+                @Override
+                public void onIsPlayingChanged(boolean playing) {
+                    savePos();
+                    if (playing) tick();
+                    notifyUi();
+                }
+
+                @Override
+                public void onPlayerError(PlaybackException e) {
+                    Journal.add(app, "програвач: помилка " + e.getErrorCodeName() + " " + e.getMessage()
+                            + (e.getCause() != null ? " / " + e.getCause() : ""));
+                    say(L.t("Не вдалося відтворити. ") + e.getErrorCodeName());
+                }
+            });
+            applySettings(app);
+        }
+        return player;
+    }
+
+    /** Програвач для сповіщення і Ніки: кнопки «Попередній» і «Наступний» працюють з нашою чергою. */
+    static synchronized Player sessionPlayer(Context c) {
+        if (sessionPlayer == null) {
+            sessionPlayer = new ForwardingPlayer(player(c)) {
+                @Override
+                public Player.Commands getAvailableCommands() {
+                    return super.getAvailableCommands().buildUpon()
+                            .add(COMMAND_SEEK_TO_NEXT).add(COMMAND_SEEK_TO_PREVIOUS)
+                            .add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                            .build();
+                }
+
+                @Override
+                public boolean isCommandAvailable(int command) {
+                    if (command == COMMAND_SEEK_TO_NEXT || command == COMMAND_SEEK_TO_PREVIOUS
+                            || command == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM || command == COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) {
+                        return true;
+                    }
+                    return super.isCommandAvailable(command);
+                }
+
+                @Override
+                public boolean hasNextMediaItem() { return true; }
+
+                @Override
+                public boolean hasPreviousMediaItem() { return true; }
+
+                @Override
+                public void seekToNext() { next(); }
+
+                @Override
+                public void seekToNextMediaItem() { next(); }
+
+                @Override
+                public void seekToPrevious() { prev(); }
+
+                @Override
+                public void seekToPreviousMediaItem() { prev(); }
+
+                @Override
+                public void play() {
+                    if (current == null && resumeLast(app, true)) return;
+                    super.play();
+                }
+            };
+        }
+        return sessionPlayer;
+    }
+
+    /** Підключитися до служби, щоб музика грала у фоні і було сповіщення. */
+    static void ensureService(Context c) {
+        main.post(() -> {
+            if (controller != null) {
+                if (!controller.isDone()) return;
+                try {
+                    MediaController mc = controller.get();
+                    if (mc.isConnected()) return;
+                    mc.release();
+                } catch (Exception ignored) { }
+            }
+            Context a = c.getApplicationContext();
+            player(a);
+            controller = new MediaController.Builder(a, new SessionToken(a, new ComponentName(a, PlayerService.class))).buildAsync();
+        });
+    }
+
+    static void applySettings(Context c) {
+        if (player == null) return;
+        player.setPlaybackSpeed(Cfg.speed(c));
+        player.setRepeatMode(Cfg.repeat(c) ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+    }
+
+    static Item current() { return current; }
+
+    static boolean playing() { return player != null && player.isPlaying(); }
+
+    static boolean hasMedia() { return current != null; }
+
+    static boolean loadedAudioOnly() { return loadedAudioOnly; }
+
+    static List<Item> queue() { return new ArrayList<>(queue); }
+
+    private static void notifyUi() {
+        Ui u = ui;
+        if (u != null) main.post(u::changed);
+    }
+
+    static void say(String text) {
+        Ui u = ui;
+        if (u != null) main.post(() -> u.say(text));
+    }
+
+    // ---------- Запуск ----------
+
+    /** Грати елемент idx зі списку; список стає чергою. */
+    static void play(Context c, List<Item> list, int idx) {
+        queue.clear();
+        for (Item i : list) if (i.kind == Item.VIDEO || i.kind == Item.FILE) queue.add(i);
+        Item it = list.get(idx);
+        index = queue.indexOf(it);
+        load(c, it, 0, true);
+    }
+
+    static void playOne(Context c, Item it) {
+        List<Item> l = new ArrayList<>();
+        l.add(it);
+        play(c, l, 0);
+    }
+
+    /** Продовжити останній ролик з місця, де зупинились. */
+    static boolean resumeLast(Context c, boolean start) {
+        String url = Cfg.p(c).getString(Cfg.LAST_URL, "");
+        if (url.isEmpty()) return false;
+        Item it = Item.video(url, Cfg.p(c).getString(Cfg.LAST_TITLE, ""), "", "", -1);
+        String fileUri = Cfg.p(c).getString("last_file", "");
+        if (!fileUri.isEmpty()) {
+            it.kind = Item.FILE;
+            it.extra = fileUri;
+        }
+        queue.clear();
+        queue.add(it);
+        index = 0;
+        load(c, it, Cfg.p(c).getLong(Cfg.LAST_POS, 0), start);
+        return true;
+    }
+
+    static void load(Context c, Item it, long startMs, boolean start) {
+        Context a = c.getApplicationContext();
+        ensureService(a);
+        final int token = ++loadToken;
+        final boolean audioOnly = Cfg.audio(a);
+        current = it;
+        say(L.t("Завантажую: ") + it.title);
+        bg.execute(() -> {
+            try {
+                Yt.init(a);
+                MediaSource src;
+                Item shown = it;
+                if (it.kind == Item.FILE) {
+                    src = Media.local(a, it);
+                    related = new ArrayList<>();
+                } else if (Tik.is(it.url)) {
+                    Tik.Info t = Tik.get(it.url);
+                    shown = Tik.item(t, it.url);
+                    src = Media.tiktok(t, shown);
+                    related = new ArrayList<>();
+                    Journal.add(a, "грає TikTok: " + shown.title + " — " + t.via);
+                } else {
+                    StreamInfo s = Yt.stream(it.url);
+                    shown = Yt.itemOf(s);
+                    src = Media.build(a, s, shown, audioOnly);
+                    related = Translate.apply(a, Yt.related(s));
+                    Journal.add(a, "грає: " + shown.title + " — " + Media.lastChoice);
+                }
+                if (it.title.isEmpty() && it.kind != Item.FILE) Translate.apply(a, java.util.Collections.singletonList(shown));
+                final Item fin = shown;
+                final MediaSource fsrc = src;
+                main.post(() -> {
+                    if (token != loadToken) return;
+                    if (it.kind != Item.FILE) {
+                        // Назву зі списку не міняємо: вона однакова скрізь (переклад або оригінал — за налаштуванням).
+                        if (it.title.isEmpty()) {
+                            it.title = fin.title;
+                            it.orig = fin.orig;
+                        }
+                        if (!fin.channel.isEmpty()) it.channel = fin.channel;
+                        if (!fin.channelUrl.isEmpty()) it.channelUrl = fin.channelUrl;
+                        if (fin.dur > 0) it.dur = fin.dur;
+                        if (fin.views >= 0) it.views = fin.views;
+                        if (it.dateText().isEmpty()) {
+                            it.date = fin.date;
+                            it.pub = fin.pub;
+                        }
+                    }
+                    current = it;
+                    loadedAudioOnly = audioOnly;
+                    ExoPlayer p = player(a);
+                    p.setMediaSource(fsrc, Math.max(0, startMs));
+                    p.prepare();
+                    applySettings(a);
+                    p.setPlayWhenReady(start);
+                    Library.addHistory(a, it);
+                    Cfg.p(a).edit().putString(Cfg.LAST_URL, it.url).putString(Cfg.LAST_TITLE, it.title)
+                            .putString("last_file", it.kind == Item.FILE ? it.extra : "")
+                            .putLong(Cfg.LAST_POS, Math.max(0, startMs)).apply();
+                    notifyUi();
+                });
+            } catch (Throwable e) {
+                Journal.add(a, "не вдалося відкрити " + it.url + ": " + e);
+                if (token == loadToken) say(Yt.why(e));
+            }
+        });
+    }
+
+    /** Змінився режим аудіо або відео — перезапустити з того самого місця. */
+    static void reloadForMode(Context c) {
+        if (current == null || player == null) return;
+        if (loadedAudioOnly == Cfg.audio(c)) return;
+        load(c, current, player.getCurrentPosition(), player.getPlayWhenReady());
+    }
+
+    // ---------- Керування ----------
+
+    static void toggle(Context c) {
+        if (current == null) {
+            if (!resumeLast(c, true)) say(L.t("Нічого не вибрано. Виберіть ролик у списку."));
+            return;
+        }
+        ExoPlayer p = player(c);
+        if (p.getPlaybackState() == Player.STATE_ENDED) {
+            p.seekTo(0);
+            p.play();
+        } else if (p.isPlaying()) {
+            p.pause();
+            say(L.t("Пауза"));
+        } else {
+            if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
+            p.play();
+            say(L.t("Грати"));
+        }
+    }
+
+    static void seekBy(Context c, long ms) {
+        if (current == null || player == null) return;
+        long pos = Math.max(0, player.getCurrentPosition() + ms);
+        long d = player.getDuration();
+        if (d != C.TIME_UNSET && pos > d) pos = Math.max(0, d - 1000);
+        player.seekTo(pos);
+    }
+
+    static void next() {
+        if (app == null) return;
+        if (index >= 0 && index + 1 < queue.size()) {
+            index++;
+            load(app, queue.get(index), 0, true);
+            return;
+        }
+        Item r = pickRelated();
+        if (r != null) {
+            queue.add(r);
+            index = queue.size() - 1;
+            load(app, r, 0, true);
+        } else {
+            say(L.t("Наступного ролика немає"));
+        }
+    }
+
+    static void prev() {
+        if (app == null || player == null) return;
+        if (player.getCurrentPosition() > 5000 || index <= 0) {
+            player.seekTo(0);
+            say(L.t("Спочатку"));
+            return;
+        }
+        index--;
+        load(app, queue.get(index), 0, true);
+    }
+
+    /** Пов'язаний ролик, якого ще немає в черзі і нещодавній історії. */
+    private static Item pickRelated() {
+        List<Item> hist = Library.list(app, Library.HISTORY);
+        for (Item r : related) {
+            boolean seen = false;
+            String id = Item.videoId(r.url);
+            for (Item q : queue) if (Item.videoId(q.url).equals(id)) { seen = true; break; }
+            for (int k = 0; !seen && k < Math.min(30, hist.size()); k++) {
+                if (Item.videoId(hist.get(k).url).equals(id)) seen = true;
+            }
+            if (!seen) return r;
+        }
+        return related.isEmpty() ? null : related.get(0);
+    }
+
+    private static void onEnded() {
+        String e = Cfg.end(app);
+        if ("repeat".equals(e)) {
+            player.seekTo(0);
+            player.play();
+        } else if ("next".equals(e)) {
+            next();
+        } else {
+            say(L.t("Ролик закінчився"));
+        }
+    }
+
+    private static boolean muted = false;
+
+    static boolean muted() { return muted; }
+
+    /** Вимкнути або увімкнути звук; повертає true, якщо звук вимкнено. */
+    static boolean toggleMute(Context c) {
+        player(c);
+        muted = !muted;
+        player.setVolume(muted ? 0f : 1f);
+        notifyUi();
+        return muted;
+    }
+
+    /** Перемотка на крок з налаштувань: dir 1 — вперед, -1 — назад. */
+    static void step(Context c, int dir) {
+        seekBy(c, dir * Cfg.seek(c) * 1000L);
+    }
+
+    /** Де зараз: «3 хв 20 с з 10 хв». */
+    static String position() {
+        if (player == null || current == null) return L.t("Нічого не грає");
+        long d = player.getDuration();
+        return Item.spoken(player.getCurrentPosition() / 1000)
+                + (d != C.TIME_UNSET && d > 0 ? " " + L.t("з") + " " + Item.spoken(d / 1000) : "");
+    }
+
+    static boolean toggleRepeat(Context c) {
+        boolean on = !Cfg.repeat(c);
+        Cfg.put(c, Cfg.REPEAT, on);
+        applySettings(c);
+        return on;
+    }
+
+    static String info() {
+        if (current == null || player == null) return L.t("Нічого не грає");
+        long pos = player.getCurrentPosition() / 1000;
+        long dur = player.getDuration();
+        StringBuilder b = new StringBuilder(current.title);
+        if (!current.channel.isEmpty()) b.append(", ").append(current.channel);
+        String d = current.dateText();
+        if (!d.isEmpty()) b.append(". ").append(d);
+        if (current.views >= 0) b.append(". ").append(L.views(current.views));
+        b.append(player.isPlaying() ? L.t(". Грає") : L.t(". Пауза"));
+        b.append(L.t(". Минуло ")).append(Item.spoken(pos));
+        if (dur != C.TIME_UNSET && dur > 0) b.append(L.t(", залишилось ")).append(Item.spoken(Math.max(0, dur / 1000 - pos)));
+        return b.toString();
+    }
+
+    /** У фоні без маленького вікна відео не потрібне — тільки звук (менше трафіку і батареї). */
+    static void setVideoDisabled(boolean off) {
+        if (player == null) return;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off).build());
+    }
+
+    private static void savePos() {
+        if (player == null || current == null || app == null) return;
+        long pos = player.getCurrentPosition();
+        Cfg.p(app).edit().putLong(Cfg.LAST_POS, pos).apply();
+    }
+
+    private static boolean ticking = false;
+
+    private static void tick() {
+        if (ticking) return;
+        ticking = true;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                savePos();
+                if (player != null && player.isPlaying()) main.postDelayed(this, 5000);
+                else ticking = false;
+            }
+        }, 5000);
+    }
+}
