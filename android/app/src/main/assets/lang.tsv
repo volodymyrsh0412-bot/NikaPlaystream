@@ -1,0 +1,347 @@
+# uk	ru	pl	de	en
+Повтор увімкнено	Повтор включён	Powtarzanie włączone	Wiederholung an	Repeat on
+Повтор вимкнено	Повтор выключен	Powtarzanie wyłączone	Wiederholung aus	Repeat off
+Готуюсь до завантаження	Готовлюсь к загрузке	Przygotowuję pobieranie	Download wird vorbereitet	Preparing download
+Не вдалося завантажити: 	Не удалось скачать: 	Nie udało się pobrać: 	Download fehlgeschlagen: 	Download failed: 
+Завантаження	Загрузки	Pobieranie	Downloads	Downloads
+Ніка Плейстрім: завантаження	Ника Плейстрим: загрузка	Nika Playstream: pobieranie	Nika Playstream: Download	Nika Playstream: download
+ відсотків	 процентов	 procent	 Prozent	 percent
+Інше	Другое	Inne	Andere	Other
+Завантажую 	Загружаю 	Pobieram 	Lade 	Downloading 
+відео	видео	wideo	Video	video
+звук	звук	dźwięk	Audio	audio
+Немає відео у форматі MP4	Нет видео в формате MP4	Brak wideo w formacie MP4	Kein Video im MP4-Format	No video in MP4 format
+MP3 у цій збірці недоступний, зберігаю як M4A.	MP3 в этой сборке недоступен, сохраняю как M4A.	MP3 jest niedostępny w tej wersji, zapisuję jako M4A.	MP3 ist in dieser Version nicht verfügbar, speichere als M4A.	MP3 is not available in this build, saving as M4A.
+Немає звуку Opus	Нет звука Opus	Brak dźwięku Opus	Kein Opus-Audio	No Opus audio
+У ролика немає звуку	У ролика нет звука	Film nie ma dźwięku	Das Video hat keinen Ton	The video has no sound
+Для TikTok звук зберігаю як M4A.	Для TikTok звук сохраняю как M4A.	Dla TikToka zapisuję dźwięk jako M4A.	Für TikTok speichere ich den Ton als M4A.	For TikTok the sound is saved as M4A.
+ролик	ролик	film	Video	video
+Цей формат не можна завантажити, лише слухати.	Этот формат нельзя скачать, только слушать.	Tego formatu nie można pobrać, tylko słuchać.	Dieses Format kann nicht heruntergeladen, nur abgespielt werden.	This format cannot be downloaded, only played.
+Порожній файл	Пустой файл	Pusty plik	Leere Datei	Empty file
+Відео	Видео	Wideo	Video	Video
+Аудіо	Аудио	Audio	Audio	Audio
+Не вдалося створити файл у теці Download	Не удалось создать файл в папке Download	Nie udało się utworzyć pliku w folderze Download	Datei im Ordner Download konnte nicht erstellt werden	Could not create a file in the Download folder
+Немає доступу до теки Download	Нет доступа к папке Download	Brak dostępu do folderu Download	Kein Zugriff auf den Ordner Download	No access to the Download folder
+Немає звукової доріжки	Нет звуковой дорожки	Brak ścieżki dźwiękowej	Keine Tonspur	No audio track
+LAME не запустився	LAME не запустился	LAME się nie uruchomił	LAME startete nicht	LAME did not start
+Завантажено: 	Скачано: 	Pobrano: 	Heruntergeladen: 	Downloaded: 
+. Тека: Download/	. Папка: Download/	. Folder: Download/	. Ordner: Download/	. Folder: Download/
+Не вдалося відтворити. 	Не удалось воспроизвести. 	Nie udało się odtworzyć. 	Wiedergabe fehlgeschlagen. 	Playback failed. 
+Завантажую: 	Загружаю: 	Wczytuję: 	Lade: 	Loading: 
+Нічого не вибрано. Виберіть ролик у списку.	Ничего не выбрано. Выберите ролик в списке.	Nic nie wybrano. Wybierz film z listy.	Nichts ausgewählt. Wählen Sie ein Video in der Liste.	Nothing selected. Choose a video in the list.
+Пауза	Пауза	Pauza	Pause	Pause
+Грати	Играть	Odtwórz	Abspielen	Play
+Наступного ролика немає	Следующего ролика нет	Brak następnego filmu	Kein nächstes Video	No next video
+Спочатку	Сначала	Od początku	Von vorne	From the start
+Ролик закінчився	Ролик закончился	Film się skończył	Video beendet	Video finished
+Нічого не грає	Ничего не играет	Nic nie gra	Es wird nichts abgespielt	Nothing is playing
+. Грає	. Играет	. Odtwarzanie	. Spielt	. Playing
+. Пауза	. Пауза	. Pauza	. Pause	. Paused
+. Минуло 	. Прошло 	. Minęło 	. Vergangen 	. Elapsed 
+, залишилось 	, осталось 	, zostało 	, verbleibend 	, remaining 
+год	ч	godz.	Std.	h
+хв	мин	min	Min.	min
+с	с	s	Sek.	s
+Канал: 	Канал: 	Kanał: 	Kanal: 	Channel: 
+Попередня вкладка	Предыдущая вкладка	Poprzednia karta	Vorheriger Tab	Previous tab
+Наступна вкладка	Следующая вкладка	Następna karta	Nächster Tab	Next tab
+Пошук	Поиск	Szukaj	Suche	Search
+Попередній ролик	Предыдущий ролик	Poprzedni film	Vorheriges Video	Previous video
+Грати або пауза	Играть или пауза	Odtwórz lub pauza	Abspielen oder Pause	Play or pause
+Наступний ролик	Следующий ролик	Następny film	Nächstes Video	Next video
+Назад 10 секунд	Назад 10 секунд	10 sekund wstecz	10 Sekunden zurück	Back 10 seconds
+Вперед 10 секунд	Вперёд 10 секунд	10 sekund do przodu	10 Sekunden vor	Forward 10 seconds
+На весь екран або згорнути	На весь экран или свернуть	Pełny ekran lub zwiń	Vollbild oder verkleinern	Full screen or collapse
+Голосовий пошук	Голосовой поиск	Wyszukiwanie głosowe	Sprachsuche	Voice search
+Повтор увімкнути або вимкнути	Повтор включить или выключить	Powtarzanie włącz lub wyłącz	Wiederholung an oder aus	Repeat on or off
+Що грає: назва, скільки минуло і залишилось	Что играет: название, сколько прошло и осталось	Co gra: tytuł, ile minęło i zostało	Was läuft: Titel, vergangene und restliche Zeit	What is playing: title, elapsed and remaining time
+Маленьке вікно	Маленькое окно	Małe okno	Kleines Fenster	Small window
+не призначено	не назначено	nie przypisano	nicht belegt	not assigned
+зірочка	звёздочка	gwiazdka	Stern	star
+решітка	решётка	krzyżyk	Raute	hash
+Як у телефоні	Как в телефоне	Jak w telefonie	Wie im Telefon	Same as phone
+Українська	Українська	Українська	Українська	Українська
+Русский	Русский	Русский	Русский	Русский
+Продовжую: 	Продолжаю: 	Wznawiam: 	Setze fort: 	Resuming: 
+Вкладки	Вкладки	Karty	Tabs	Tabs
+Що шукати	Что искать	Czego szukać	Wonach suchen	What to search
+Поле пошуку	Поле поиска	Pole wyszukiwania	Suchfeld	Search field
+Шукати	Искать	Szukaj	Suchen	Search
+Ролики	Ролики	Filmy	Videos	Videos
+Керування	Управление	Sterowanie	Steuerung	Controls
+Назад 10 с	Назад 10 с	Wstecz 10 s	Zurück 10 s	Back 10 s
+Попередній	Предыдущий	Poprzedni	Vorheriges	Previous
+Наступний	Следующий	Następny	Nächstes	Next
+Вперед 10 с	Вперёд 10 с	Naprzód 10 s	Vor 10 s	Forward 10 s
+Вставити посилання	Вставить ссылку	Wklej link	Link einfügen	Paste link
+На весь екран	На весь экран	Pełny ekran	Vollbild	Full screen
+Завжди так, більше не питати	Всегда так, больше не спрашивать	Zawsze tak, nie pytaj więcej	Immer so, nicht mehr fragen	Always, don't ask again
+Аудіо чи відео?	Аудио или видео?	Audio czy wideo?	Audio oder Video?	Audio or video?
+Аудіо — тільки звук, грає і з вимкненим екраном. Відео — з картинкою. Змінити можна в налаштуваннях.	Аудио — только звук, играет и с выключенным экраном. Видео — с картинкой. Изменить можно в настройках.	Audio — tylko dźwięk, gra także przy wyłączonym ekranie. Wideo — z obrazem. Można to zmienić w ustawieniach.	Audio — nur Ton, spielt auch bei ausgeschaltetem Bildschirm. Video — mit Bild. Änderbar in den Einstellungen.	Audio is sound only and plays with the screen off. Video shows the picture. You can change this in settings.
+, вибрано	, выбрано	, wybrano	, ausgewählt	, selected
+Вкладка 	Вкладка 	Karta 	Tab 	Tab 
+Ролики: 	Ролики: 	Filmy: 	Videos: 	Videos: 
+Показати ще	Показать ещё	Pokaż więcej	Mehr anzeigen	Show more
+Нічого не знайдено	Ничего не найдено	Nic nie znaleziono	Nichts gefunden	Nothing found
+ Натисніть, щоб спробувати ще.	 Нажмите, чтобы попробовать ещё.	 Naciśnij, aby spróbować ponownie.	 Tippen, um es erneut zu versuchen.	 Tap to try again.
+Завантаження…	Загрузка…	Wczytywanie…	Wird geladen…	Loading…
+Завантажую ще	Загружаю ещё	Wczytuję więcej	Lade mehr	Loading more
+Додано 	Добавлено 	Dodano 	Hinzugefügt 	Added 
+Оновити рекомендації	Обновить рекомендации	Odśwież polecane	Empfehlungen aktualisieren	Refresh recommendations
+Головна	Главная	Główna	Start	Home
+Оновлюю рекомендації	Обновляю рекомендации	Odświeżam polecane	Aktualisiere Empfehlungen	Refreshing recommendations
+популярні відео українською	популярные видео	popularne filmy	beliebte Videos	popular videos
+Рекомендації оновлено, 	Рекомендации обновлены, 	Polecane odświeżone, 	Empfehlungen aktualisiert, 	Recommendations refreshed, 
+Домашня сторінка	Домашняя страница	Strona główna	Entdecken	Explore
+Нові відео з усіх підписок, 	Новые видео из всех подписок, 	Nowe filmy ze wszystkich subskrypcji, 	Neue Videos aus allen Abos, 	New videos from all subscriptions, 
+Перевірити нові відео зараз	Проверить новые видео сейчас	Sprawdź nowe filmy teraz	Jetzt nach neuen Videos suchen	Check for new videos now
+Підписок ще немає. Затисніть ролик у списку і виберіть «Підписатися».	Подписок ещё нет. Зажмите ролик в списке и выберите «Подписаться».	Brak subskrypcji. Przytrzymaj film na liście i wybierz «Subskrybuj».	Noch keine Abos. Halten Sie ein Video in der Liste gedrückt und wählen Sie «Abonnieren».	No subscriptions yet. Long-press a video in the list and choose «Subscribe».
+Підписки, каналів 	Подписки, каналов 	Subskrypcje, kanałów 	Abos, Kanäle 	Subscriptions, channels 
+Нещодавно прослухані, 	Недавно прослушанные, 	Ostatnio odtwarzane, 	Zuletzt gehört, 	Recently played, 
+Збережені, 	Сохранённые, 	Zapisane, 	Gespeichert, 	Saved, 
+Завантажене, 	Скачанное, 	Pobrane, 	Heruntergeladen, 	Downloaded, 
+, ще завантажується 	, ещё скачивается 	, jeszcze pobiera się 	, lädt noch 	, still downloading 
+Бібліотека	Библиотека	Biblioteka	Bibliothek	Library
+Завантажується: 	Скачивается: 	Pobieranie: 	Wird geladen: 	Downloading: 
+Нещодавно прослухані	Недавно прослушанные	Ostatnio odtwarzane	Zuletzt gehört	Recently played
+Збережені	Сохранённые	Zapisane	Gespeichert	Saved
+Завантажене	Скачанное	Pobrane	Heruntergeladen	Downloaded
+Тут поки порожньо	Здесь пока пусто	Na razie pusto	Hier ist noch nichts	Nothing here yet
+Адреса каналу невідома	Адрес канала неизвестен	Adres kanału nieznany	Kanaladresse unbekannt	Channel address unknown
+Канал	Канал	Kanał	Kanal	Channel
+Нових відео поки немає	Новых видео пока нет	Na razie brak nowych filmów	Noch keine neuen Videos	No new videos yet
+Нові відео з підписок	Новые видео из подписок	Nowe filmy z subskrypcji	Neue Videos aus Abos	New videos from subscriptions
+Перевіряю підписки	Проверяю подписки	Sprawdzam subskrypcje	Prüfe Abos	Checking subscriptions
+Нових відео немає	Новых видео нет	Brak nowych filmów	Keine neuen Videos	No new videos
+Нових відео: 	Новых видео: 	Nowych filmów: 	Neue Videos: 	New videos: 
+Відкрити канал	Открыть канал	Otwórz kanał	Kanal öffnen	Open channel
+Відписатися	Отписаться	Anuluj subskrypcję	Abo beenden	Unsubscribe
+Відписано від 	Отписано от 	Anulowano subskrypcję: 	Abo beendet: 	Unsubscribed from 
+Підписатися	Подписаться	Subskrybuj	Abonnieren	Subscribe
+Оригінальна назва: 	Оригинальное название: 	Oryginalny tytuł: 	Originaltitel: 	Original title: 
+Прибрати зі збережених	Убрать из сохранённых	Usuń z zapisanych	Aus Gespeichert entfernen	Remove from saved
+Зберегти	Сохранить	Zapisz	Speichern	Save
+Прибрано зі збережених	Убрано из сохранённых	Usunięto z zapisanych	Aus Gespeichert entfernt	Removed from saved
+Збережено	Сохранено	Zapisano	Gespeichert	Saved
+Завантажити відео	Скачать видео	Pobierz wideo	Video herunterladen	Download video
+Завантажити аудіо	Скачать аудио	Pobierz audio	Audio herunterladen	Download audio
+Перейти до каналу	Перейти на канал	Przejdź do kanału	Zum Kanal	Go to channel
+Відписатися від каналу	Отписаться от канала	Anuluj subskrypcję kanału	Kanal-Abo beenden	Unsubscribe from channel
+Відписано	Отписано	Anulowano subskrypcję	Abo beendet	Unsubscribed
+Підписатися на канал	Подписаться на канал	Subskrybuj kanał	Kanal abonnieren	Subscribe to channel
+Поділитися	Поделиться	Udostępnij	Teilen	Share
+Видалити зі списку	Удалить из списка	Usuń z listy	Aus der Liste entfernen	Remove from list
+Видалено зі списку	Удалено из списка	Usunięto z listy	Aus der Liste entfernt	Removed from list
+Видалити файл з телефона	Удалить файл с телефона	Usuń plik z telefonu	Datei vom Telefon löschen	Delete file from phone
+Закрити	Закрыть	Zamknij	Schließen	Close
+Підписуюсь	Подписываюсь	Subskrybuję	Abonniere	Subscribing
+Файл видалено	Файл удалён	Plik usunięty	Datei gelöscht	File deleted
+Не вдалося видалити файл	Не удалось удалить файл	Nie udało się usunąć pliku	Datei konnte nicht gelöscht werden	Could not delete the file
+Без дозволу на пам'ять завантажити не можна	Без разрешения на память скачать нельзя	Bez dostępu do pamięci nie można pobrać	Ohne Speicherberechtigung kein Download möglich	Cannot download without storage permission
+Посилання не знайдено. Скопіюйте посилання на ролик і натисніть «Вставити посилання».	Ссылка не найдена. Скопируйте ссылку на ролик и нажмите «Вставить ссылку».	Nie znaleziono linku. Skopiuj link do filmu i naciśnij «Wklej link».	Kein Link gefunden. Kopieren Sie den Link zum Video und tippen Sie auf «Link einfügen».	No link found. Copy a video link and press «Paste link».
+Плейлист	Плейлист	Playlista	Playlist	Playlist
+Цей сайт поки не підтримується.	Этот сайт пока не поддерживается.	Ta strona nie jest jeszcze obsługiwana.	Diese Seite wird noch nicht unterstützt.	This site is not supported yet.
+Посилання	Ссылка	Link	Link	Link
+Введіть, що шукати	Введите, что искать	Wpisz, czego szukać	Geben Sie einen Suchbegriff ein	Type what to search for
+Пошук: 	Поиск: 	Szukaj: 	Suche: 	Search: 
+Скажіть, що шукати	Скажите, что искать	Powiedz, czego szukać	Sagen Sie, wonach gesucht werden soll	Say what to search for
+Голосовий пошук недоступний на цьому телефоні. Відкриваю звичайний пошук.	Голосовой поиск недоступен на этом телефоне. Открываю обычный поиск.	Wyszukiwanie głosowe jest niedostępne na tym telefonie. Otwieram zwykłe wyszukiwanie.	Sprachsuche ist auf diesem Telefon nicht verfügbar. Öffne normale Suche.	Voice search is not available on this phone. Opening normal search.
+Повний екран є в режимі відео. Режим можна змінити в налаштуваннях.	Полный экран есть в режиме видео. Режим можно изменить в настройках.	Pełny ekran jest w trybie wideo. Tryb można zmienić w ustawieniach.	Vollbild gibt es im Videomodus. Der Modus lässt sich in den Einstellungen ändern.	Full screen is available in video mode. You can change the mode in settings.
+Згорнути	Свернуть	Zwiń	Verkleinern	Collapse
+Згорнуто	Свёрнуто	Zwinięto	Eingeklappt	Collapsed
+Маленьке вікно є в режимі відео.	Маленькое окно есть в режиме видео.	Małe okno jest w trybie wideo.	Das kleine Fenster gibt es im Videomodus.	The small window is available in video mode.
+Спочатку виберіть ролик	Сначала выберите ролик	Najpierw wybierz film	Wählen Sie zuerst ein Video	Choose a video first
+Маленьке вікно недоступне на цьому телефоні	Маленькое окно недоступно на этом телефоне	Małe okno jest niedostępne na tym telefonie	Kleines Fenster ist auf diesem Telefon nicht verfügbar	The small window is not available on this phone
+Грає: 	Играет: 	Gra: 	Spielt: 	Playing: 
+Вибрано: 	Выбрано: 	Wybrano: 	Ausgewählt: 	Selected: 
+так	да	tak	ja	yes
+ні	нет	nie	nein	no
+, розгорнуто	, развёрнуто	, rozwinięte	, ausgeklappt	, expanded
+, згорнуто	, свёрнуто	, zwinięte	, eingeklappt	, collapsed
+Режим	Режим	Tryb	Modus	Mode
+аудіо	аудио	audio	Audio	audio
+, питати при запуску	, спрашивать при запуске	, pytaj przy uruchomieniu	, beim Start fragen	, ask at startup
+Якість відео	Качество видео	Jakość wideo	Videoqualität	Video quality
+Якість звуку	Качество звука	Jakość dźwięku	Tonqualität	Audio quality
+Швидкість	Скорость	Prędkość	Geschwindigkeit	Speed
+Після кінця ролика	После конца ролика	Po zakończeniu filmu	Nach dem Videoende	After the video ends
+Повтор ролика	Повтор ролика	Powtarzanie filmu	Video wiederholen	Repeat video
+Продовжувати останній ролик при запуску	Продолжать последний ролик при запуске	Wznawiaj ostatni film przy uruchomieniu	Letztes Video beim Start fortsetzen	Resume the last video at startup
+Маленьке вікно, коли виходите на головний екран	Маленькое окно при выходе на главный экран	Małe okno po wyjściu na ekran główny	Kleines Fenster beim Wechsel zum Startbildschirm	Small window when going to the home screen
+Відтворення	Воспроизведение	Odtwarzanie	Wiedergabe	Playback
+Мова програми	Язык программы	Język aplikacji	App-Sprache	App language
+Перекладати назви роликів	Переводить названия роликов	Tłumacz tytuły filmów	Videotitel übersetzen	Translate video titles
+Мова і переклад	Язык и перевод	Język i tłumaczenie	Sprache und Übersetzung	Language and translation
+Перевіряти нові відео з підписок	Проверять новые видео из подписок	Sprawdzaj nowe filmy z subskrypcji	Neue Videos aus Abos prüfen	Check for new videos from subscriptions
+Формат звуку для завантаження	Формат звука для скачивания	Format dźwięku do pobierania	Audioformat für Downloads	Audio format for downloads
+Підписки і завантаження	Подписки и загрузки	Subskrypcje i pobieranie	Abos und Downloads	Subscriptions and downloads
+Призначити клавішу голосового пошуку	Назначить клавишу голосового поиска	Przypisz klawisz wyszukiwania głosowego	Taste für Sprachsuche festlegen	Assign the voice search key
+Клавіші: призначення всіх дій	Клавиши: назначение всех действий	Klawisze: przypisanie wszystkich akcji	Tasten: alle Aktionen belegen	Keys: assign all actions
+Гортання жестами не виходить за межі зони	Листание жестами не выходит за пределы зоны	Przewijanie gestami nie wychodzi poza strefę	Wischen bleibt im aktuellen Bereich	Swipe navigation stays inside the area
+Клавіші і жести	Клавиши и жесты	Klawisze i gesty	Tasten und Gesten	Keys and gestures
+Автооновлення	Автообновление	Automatyczna aktualizacja	Automatische Aktualisierung	Auto update
+Перевірити оновлення зараз. Збірка 	Проверить обновления сейчас. Сборка 	Sprawdź aktualizacje teraz. Wersja 	Jetzt nach Updates suchen. Build 	Check for updates now. Build 
+Журнал роботи	Журнал работы	Dziennik pracy	Protokoll	Log
+увімкнено	включено	włączony	an	on
+вимкнено	выключено	wyłączony	aus	off
+Надіслати журнал розробнику	Отправить журнал разработчику	Wyślij dziennik deweloperowi	Protokoll an den Entwickler senden	Send log to developer
+Очистити журнал	Очистить журнал	Wyczyść dziennik	Protokoll leeren	Clear log
+Оновлення і журнал	Обновления и журнал	Aktualizacje i dziennik	Updates und Protokoll	Updates and log
+Про програму	О программе	O aplikacji	Über die App	About
+Налаштування	Настройки	Ustawienia	Einstellungen	Settings
+Розгорнуто	Развёрнуто	Rozwinięto	Ausgeklappt	Expanded
+Скасувати	Отмена	Anuluj	Abbrechen	Cancel
+Аудіо, завжди	Аудио, всегда	Audio, zawsze	Audio, immer	Audio, always
+Відео, завжди	Видео, всегда	Wideo, zawsze	Video, immer	Video, always
+Питати при кожному запуску	Спрашивать при каждом запуске	Pytaj przy każdym uruchomieniu	Bei jedem Start fragen	Ask at every startup
+, звичайна	, обычная	, normalna	, normal	, normal
+Повтор 	Повтор 	Powtarzanie 	Wiederholung 	Repeat 
+Перевіряти нові відео	Проверять новые видео	Sprawdzaj nowe filmy	Neue Videos prüfen	Check for new videos
+Переклад назв увімкнено	Перевод названий включён	Tłumaczenie tytułów włączone	Titelübersetzung an	Title translation on
+Переклад назв вимкнено	Перевод названий выключен	Tłumaczenie tytułów wyłączone	Titelübersetzung aus	Title translation off
+Журнал очищено	Журнал очищен	Dziennik wyczyszczony	Protokoll geleert	Log cleared
+Ніка Плейстрім	Ника Плейстрим	Nika Playstream	Nika Playstream	Nika Playstream
+збірка	сборка	wersja	Build	build
+Безкоштовна програма для перегляду і прослуховування YouTube без входу і без реклами, зручна з Нікою і кнопковим телефоном.	Бесплатная программа для просмотра и прослушивания YouTube без входа и без рекламы, удобная с Никой и кнопочным телефоном.	Darmowa aplikacja do oglądania i słuchania YouTube bez logowania i bez reklam, wygodna z Niką i telefonem z klawiaturą.	Kostenlose App zum Ansehen und Anhören von YouTube ohne Anmeldung und ohne Werbung, bequem mit Nika und Tastentelefonen.	A free app for watching and listening to YouTube without sign-in and without ads, easy to use with Nika and keypad phones.
+Розробник: Володимир Шубинець	Разработчик: Владимир Шубинец	Twórca: Wołodymyr Szubyneć	Entwickler: Wolodymyr Schubynez	Developer: Volodymyr Shubynets
+Спонсор проєкту: Анатолій Соломаха	Спонсор проекта: Анатолий Соломаха	Sponsor projektu: Anatolij Sołomacha	Projektsponsor: Anatolij Solomacha	Project sponsor: Anatolii Solomakha
+Відкритий код, ліцензія GNU GPL 3. Використано бібліотеку NewPipeExtractor	Открытый код, лицензия GNU GPL 3. Использована библиотека NewPipeExtractor	Otwarty kod, licencja GNU GPL 3. Użyto biblioteki NewPipeExtractor	Open Source, Lizenz GNU GPL 3. Verwendet die Bibliothek NewPipeExtractor	Open source, GNU GPL 3 license. Uses the NewPipeExtractor library
+Програма не пов'язана з YouTube, TikTok чи Google.	Программа не связана с YouTube, TikTok или Google.	Aplikacja nie jest powiązana z YouTube, TikTok ani Google.	Die App steht in keiner Verbindung zu YouTube, TikTok oder Google.	The app is not affiliated with YouTube, TikTok or Google.
+Клавіші як спочатку	Клавиши как сначала	Klawisze przywrócone	Tasten zurückgesetzt	Keys reset
+Повернути клавіші як спочатку	Вернуть клавиши как сначала	Przywróć domyślne klawisze	Tasten zurücksetzen	Reset keys to default
+Клавіші	Клавиши	Klawisze	Tasten	Keys
+Натисніть клавішу, яку призначити. Зараз: 	Нажмите клавишу, которую назначить. Сейчас: 	Naciśnij klawisz do przypisania. Teraz: 	Drücken Sie die gewünschte Taste. Aktuell: 	Press the key to assign. Now: 
+. Кнопка «Прибрати» знімає клавішу.	. Кнопка «Убрать» снимает клавишу.	. Przycisk «Usuń» usuwa klawisz.	. «Entfernen» hebt die Belegung auf.	. The «Remove» button clears the key.
+Прибрати	Убрать	Usuń	Entfernen	Remove
+: клавіша 	: клавиша 	: klawisz 	: Taste 	: key 
+Що сталося (можна не писати)	Что случилось (можно не писать)	Co się stało (opcjonalnie)	Was ist passiert (optional)	What happened (optional)
+Що сталося	Что случилось	Co się stało	Was ist passiert	What happened
+Надіслати	Отправить	Wyślij	Senden	Send
+Надсилаю журнал	Отправляю журнал	Wysyłam dziennik	Sende Protokoll	Sending log
+Журнал надіслано. Дякуємо!	Журнал отправлен. Спасибо!	Dziennik wysłany. Dziękujemy!	Protokoll gesendet. Danke!	Log sent. Thank you!
+Не вдалося надіслати: 	Не удалось отправить: 	Nie udało się wysłać: 	Senden fehlgeschlagen: 	Could not send: 
+Підписки	Подписки	Subskrypcje	Abos	Subscriptions
+популярні відео	популярные видео	popularne filmy	beliebte Videos	popular videos
+Музика	Музыка	Muzyka	Musik	Music
+українська музика	музыка	muzyka	Musik	music
+Аудіокниги	Аудиокниги	Audiobooki	Hörbücher	Audiobooks
+аудіокнига українською	аудиокнига	audiobook po polsku	Hörbuch deutsch	audiobook
+Новини	Новости	Wiadomości	Nachrichten	News
+новини України	новости	wiadomości	Nachrichten	news
+Подкасти	Подкасты	Podcasty	Podcasts	Podcasts
+подкаст українською	подкаст	podcast po polsku	Podcast deutsch	podcast
+Для дітей	Для детей	Dla dzieci	Für Kinder	For kids
+мультфільми українською	мультфильмы	bajki dla dzieci	Kinderfilme	cartoons for kids
+Навчання	Обучение	Nauka	Lernen	Learning
+уроки українською	уроки	lekcje po polsku	Lernvideos deutsch	lessons
+Спорт	Спорт	Sport	Sport	Sports
+спорт огляд	спорт обзор	sport skróty	Sport Highlights	sports highlights
+Ігри	Игры	Gry	Spiele	Games
+ігри проходження українською	игры прохождение	gry gameplay po polsku	Spiele Let's Play deutsch	games walkthrough
+Авто	Авто	Auto	Auto	Auto
+Економія трафіку	Экономия трафика	Oszczędzanie danych	Datensparen	Data saver
+Низька	Низкое	Niska	Niedrig	Low
+Середня	Среднее	Średnia	Mittel	Medium
+Висока	Высокое	Wysoka	Hoch	High
+Щогодини	Каждый час	Co godzinę	Stündlich	Every hour
+Кожні 3 години	Каждые 3 часа	Co 3 godziny	Alle 3 Stunden	Every 3 hours
+Кожні 6 годин	Каждые 6 часов	Co 6 godzin	Alle 6 Stunden	Every 6 hours
+Кожні 12 годин	Каждые 12 часов	Co 12 godzin	Alle 12 Stunden	Every 12 hours
+Раз на добу	Раз в сутки	Raz dziennie	Einmal täglich	Once a day
+Не перевіряти	Не проверять	Nie sprawdzaj	Nicht prüfen	Don't check
+Грати наступний	Играть следующий	Odtwórz następny	Nächstes abspielen	Play next
+Повторити цей	Повторить этот	Powtórz ten	Dieses wiederholen	Repeat this one
+Зупинитися	Остановиться	Zatrzymaj	Anhalten	Stop
+Пряма трансляція без адреси HLS	Прямая трансляция без адреса HLS	Transmisja na żywo bez adresu HLS	Livestream ohne HLS-Adresse	Live stream without an HLS address
+Немає потоків для відтворення	Нет потоков для воспроизведения	Brak strumieni do odtworzenia	Keine abspielbaren Streams	No streams to play
+Ви вже підписані на 	Вы уже подписаны на 	Już subskrybujesz: 	Bereits abonniert: 	Already subscribed to 
+Підписано на 	Подписано на 	Subskrybujesz: 	Abonniert: 	Subscribed to 
+Не вдалося підписатися. 	Не удалось подписаться. 	Nie udało się zasubskrybować. 	Abonnieren fehlgeschlagen. 	Could not subscribe. 
+: нове відео	: новое видео	: nowy film	: neues Video	: new video
+: нове відео. 	: новое видео. 	: nowy film. 	: neues Video. 	: new video. 
+Не вдалося відкрити TikTok. 	Не удалось открыть TikTok. 	Nie udało się otworzyć TikToka. 	TikTok konnte nicht geöffnet werden. 	Could not open TikTok. 
+Оновлення не встановлено: його скасовано. Натисніть «Перевірити оновлення зараз» і у вікні Android виберіть «Оновити» або «Встановити».	Обновление не установлено: его отменили. Нажмите «Проверить обновления сейчас» и в окне Android выберите «Обновить» или «Установить».	Aktualizacja nie została zainstalowana: anulowano ją. Naciśnij «Sprawdź aktualizacje teraz» i w oknie Androida wybierz «Aktualizuj» lub «Zainstaluj».	Update nicht installiert: abgebrochen. Tippen Sie auf «Jetzt nach Updates suchen» und wählen Sie im Android-Fenster «Aktualisieren» oder «Installieren».	Update not installed: it was cancelled. Press «Check for updates now» and choose «Update» or «Install» in the Android window.
+Оновлення не вдалося: %1$s	Обновление не удалось: %1$s	Aktualizacja nie powiodła się: %1$s	Update fehlgeschlagen: %1$s	Update failed: %1$s
+У цій збірці немає адреси оновлень.	В этой сборке нет адреса обновлений.	Ta wersja nie ma adresu aktualizacji.	Dieser Build hat keine Update-Adresse.	This build has no update address.
+Оновлення вже перевіряється або встановлюється, зачекайте.	Обновление уже проверяется или устанавливается, подождите.	Aktualizacja jest już sprawdzana lub instalowana, poczekaj.	Update wird bereits geprüft oder installiert, bitte warten.	An update is already being checked or installed, please wait.
+Перевіряю оновлення…	Проверяю обновления…	Sprawdzam aktualizacje…	Suche nach Updates…	Checking for updates…
+Оновлень немає. У вас остання збірка %1$d.	Обновлений нет. У вас последняя сборка %1$d.	Brak aktualizacji. Masz najnowszą wersję %1$d.	Keine Updates. Sie haben den neuesten Build %1$d.	No updates. You have the latest build %1$d.
+Знайдено збірку %1$d. Завантажую…	Найдена сборка %1$d. Загружаю…	Znaleziono wersję %1$d. Pobieram…	Build %1$d gefunden. Lade herunter…	Found build %1$d. Downloading…
+Встановлюю збірку %1$d. Підтвердіть встановлення.	Устанавливаю сборку %1$d. Подтвердите установку.	Instaluję wersję %1$d. Potwierdź instalację.	Installiere Build %1$d. Bitte bestätigen.	Installing build %1$d. Please confirm the installation.
+Дозвольте Ніці Плейстрім встановлювати застосунки, потім ще раз перевірте оновлення.	Разрешите Нике Плейстрим устанавливать приложения, затем снова проверьте обновления.	Zezwól Nika Playstream na instalowanie aplikacji, a potem ponownie sprawdź aktualizacje.	Erlauben Sie Nika Playstream, Apps zu installieren, und suchen Sie dann erneut nach Updates.	Allow Nika Playstream to install apps, then check for updates again.
+Плейлист: 	Плейлист: 	Playlista: 	Playlist: 	Playlist: 
+, роликів 	, роликов 	, filmów 	, Videos 	, videos 
+Ролик для дорослих, без входу його не відкрити.	Ролик для взрослых, без входа его не открыть.	Film dla dorosłych, bez logowania nie można go otworzyć.	Video ab 18, ohne Anmeldung nicht abspielbar.	Age-restricted video, it cannot be opened without sign-in.
+Ролик приватний.	Ролик приватный.	Film jest prywatny.	Das Video ist privat.	The video is private.
+Ролик недоступний у вашій країні.	Ролик недоступен в вашей стране.	Film jest niedostępny w Twoim kraju.	Das Video ist in Ihrem Land nicht verfügbar.	The video is not available in your country.
+Ролик платний.	Ролик платный.	Film jest płatny.	Das Video ist kostenpflichtig.	The video is paid.
+YouTube тимчасово обмежив доступ. Спробуйте пізніше.	YouTube временно ограничил доступ. Попробуйте позже.	YouTube tymczasowo ograniczył dostęp. Spróbuj później.	YouTube hat den Zugriff vorübergehend eingeschränkt. Versuchen Sie es später.	YouTube has temporarily limited access. Try again later.
+Ролик недоступний.	Ролик недоступен.	Film jest niedostępny.	Das Video ist nicht verfügbar.	The video is not available.
+Немає зв'язку з інтернетом або YouTube не відповідає.	Нет связи с интернетом или YouTube не отвечает.	Brak połączenia z internetem lub YouTube nie odpowiada.	Keine Internetverbindung oder YouTube antwortet nicht.	No internet connection or YouTube is not responding.
+Помилка: 	Ошибка: 	Błąd: 	Fehler: 	Error: 
+Звук вимкнено	Звук выключен	Dźwięk wyłączony	Ton aus	Sound off
+Звук увімкнено	Звук включён	Dźwięk włączony	Ton an	Sound on
+WebM для цього ролика немає, зберігаю MP4.	WebM для этого ролика нет, сохраняю MP4.	Brak WebM dla tego filmu, zapisuję MP4.	Kein WebM für dieses Video, speichere MP4.	No WebM for this video, saving MP4.
+з	из	z	von	of
+Ліворуч: вкладки або кнопки керування	Влево: вкладки или кнопки управления	W lewo: karty lub przyciski sterowania	Links: Tabs oder Steuertasten	Left: tabs or control buttons
+Праворуч: вкладки або кнопки керування	Вправо: вкладки или кнопки управления	W prawo: karty lub przyciski sterowania	Rechts: Tabs oder Steuertasten	Right: tabs or control buttons
+Попередній ролик; утримання — перемотка назад	Предыдущий ролик; удержание — перемотка назад	Poprzedni film; przytrzymanie — przewijanie wstecz	Vorheriges Video; halten — zurückspulen	Previous video; hold to rewind
+Грати або пауза; утримання — натиснути вибрану кнопку чи вкладку	Играть или пауза; удержание — нажать выбранную кнопку или вкладку	Odtwórz lub pauza; przytrzymanie — naciśnij wybrany przycisk lub kartę	Abspielen oder Pause; halten — gewählte Taste oder Tab drücken	Play or pause; hold to press the selected button or tab
+Наступний ролик; утримання — перемотка вперед	Следующий ролик; удержание — перемотка вперёд	Następny film; przytrzymanie — przewijanie do przodu	Nächstes Video; halten — vorspulen	Next video; hold to fast forward
+Перемотка назад	Перемотка назад	Przewiń wstecz	Zurückspulen	Rewind
+Перемотка вперед	Перемотка вперёд	Przewiń do przodu	Vorspulen	Fast forward
+Вимкнути або увімкнути звук	Выключить или включить звук	Wyłącz lub włącz dźwięk	Ton aus oder an	Sound off or on
+Утримання — завантажити аудіо	Удержание — скачать аудио	Przytrzymanie — pobierz audio	Halten — Audio herunterladen	Hold to download audio
+Утримання — завантажити відео	Удержание — скачать видео	Przytrzymanie — pobierz wideo	Halten — Video herunterladen	Hold to download video
+Без звуку	Без звука	Wycisz	Stumm	Mute
+Увімкнути звук	Включить звук	Włącz dźwięk	Ton an	Unmute
+Вперед	Вперёд	Do przodu	Vor	Forward
+Назад	Назад	Wstecz	Zurück	Back
+Утримайте клавішу, щоб завантажити аудіо	Удерживайте клавишу, чтобы скачать аудио	Przytrzymaj klawisz, aby pobrać audio	Taste halten, um Audio herunterzuladen	Hold the key to download audio
+Утримайте клавішу, щоб завантажити відео	Удерживайте клавишу, чтобы скачать видео	Przytrzymaj klawisz, aby pobrać wideo	Taste halten, um Video herunterzuladen	Hold the key to download video
+Крок перемотки	Шаг перемотки	Krok przewijania	Spulschritt	Seek step
+Відео: формат	Видео: формат	Wideo: format	Video: Format	Video: format
+Відео: якість	Видео: качество	Wideo: jakość	Video: Qualität	Video: quality
+Аудіо: формат	Аудио: формат	Audio: format	Audio: Format	Audio: format
+Аудіо: якість	Аудио: качество	Audio: jakość	Audio: Qualität	Audio: quality
+Як для перегляду	Как для просмотра	Jak do oglądania	Wie bei der Wiedergabe	Same as playback
+Найкраща	Наилучшее	Najlepsza	Beste	Best
+Низька (MP3 128 кбіт/с)	Низкое (MP3 128 кбит/с)	Niska (MP3 128 kb/s)	Niedrig (MP3 128 kbit/s)	Low (MP3 128 kbps)
+Середня (MP3 192 кбіт/с)	Среднее (MP3 192 кбит/с)	Średnia (MP3 192 kb/s)	Mittel (MP3 192 kbit/s)	Medium (MP3 192 kbps)
+Висока (MP3 320 кбіт/с)	Высокое (MP3 320 кбит/с)	Wysoka (MP3 320 kb/s)	Hoch (MP3 320 kbit/s)	High (MP3 320 kbps)
+Завантаження почалося. Коли закінчиться, я скажу.	Загрузка началась. Когда закончится, я скажу.	Pobieranie rozpoczęte. Powiem, gdy się skończy.	Download gestartet. Ich sage Bescheid, wenn er fertig ist.	Download started. I will tell you when it is done.
+Готове оновлення до збірки %1$d. Натисніть, щоб встановити.	Готово обновление до сборки %1$d. Нажмите, чтобы установить.	Aktualizacja do wersji %1$d jest gotowa. Naciśnij, aby zainstalować.	Update auf Build %1$d ist bereit. Tippen zum Installieren.	Update to build %1$d is ready. Tap to install.
+Оновлення	Обновления	Aktualizacje	Updates	Updates
+Увімкнено економію трафіку. Щоб завантаження йшло у фоні, дозвольте Ніці Плейстрім фоновий трафік у налаштуваннях Android.	Включена экономия трафика. Чтобы загрузка шла в фоне, разрешите Нике Плейстрим фоновый трафик в настройках Android.	Włączone jest oszczędzanie danych. Aby pobieranie działało w tle, zezwól Nika Playstream na dane w tle w ustawieniach Androida.	Datensparen ist an. Damit Downloads im Hintergrund laufen, erlauben Sie Nika Playstream Hintergrunddaten in den Android-Einstellungen.	Data saver is on. To download in the background, allow background data for Nika Playstream in Android settings.
+Робота у фоні без обмежень батареї	Работа в фоне без ограничений батареи	Praca w tle bez ograniczeń baterii	Hintergrundbetrieb ohne Akku-Beschränkung	Background work without battery limits
+Перемкнути аудіо або відео	Переключить аудио или видео	Przełącz audio lub wideo	Audio oder Video umschalten	Switch audio or video
+Грати або пауза; утримання — аудіо або відео	Играть или пауза; удержание — аудио или видео	Odtwórz lub pauza; przytrzymanie — audio lub wideo	Abspielen oder Pause; halten — Audio oder Video	Play or pause; hold to switch audio or video
+Режим аудіо	Режим аудио	Tryb audio	Audiomodus	Audio mode
+Режим відео	Режим видео	Tryb wideo	Videomodus	Video mode
+Навігація	Навигация	Nawigacja	Navigation	Navigation
+Екран і режим	Экран и режим	Ekran i tryb	Bildschirm und Modus	Screen and mode
+Без фону	Без фона	Bez tła	Ohne Hintergrund	No background
+Пшеничне поле	Пшеничное поле	Pole pszenicy	Weizenfeld	Wheat field
+Карпати	Карпаты	Karpaty	Karpaten	Carpathians
+Прапор з тризубом	Флаг с тризубом	Flaga z tryzubem	Flagge mit Dreizack	Flag with trident
+Фон	Фон	Tło	Hintergrund	Background
+Показувати канал	Показывать канал	Pokazuj kanał	Kanal anzeigen	Show channel
+Показувати тривалість	Показывать длительность	Pokazuj długość	Dauer anzeigen	Show duration
+Показувати, коли опубліковано	Показывать, когда опубликовано	Pokazuj datę publikacji	Veröffentlichungsdatum anzeigen	Show when published
+Показувати кількість переглядів	Показывать количество просмотров	Pokazuj liczbę wyświetleń	Aufrufe anzeigen	Show view count
+Вигляд і підписи до роликів	Вид и подписи к роликам	Wygląd i opisy filmów	Aussehen und Videoangaben	Look and video details
+Ліворуч: ярлики або кнопки керування; утримання — пошук	Влево: ярлыки или кнопки управления; удержание — поиск	W lewo: skróty lub przyciski; przytrzymanie — wyszukiwanie	Links: Verknüpfungen oder Steuertasten; halten — Suche	Left: shortcuts or control buttons; hold for search
+Праворуч: ярлики або кнопки керування; утримання — на весь екран	Вправо: ярлыки или кнопки управления; удержание — на весь экран	W prawo: skróty lub przyciski; przytrzymanie — pełny ekran	Rechts: Verknüpfungen oder Steuertasten; halten — Vollbild	Right: shortcuts or control buttons; hold for full screen
+Зона вище; утримання — завантажити аудіо	Зона выше; удержание — скачать аудио	Strefa wyżej; przytrzymanie — pobierz audio	Bereich oben; halten — Audio herunterladen	Area above; hold to download audio
+Зона нижче; утримання — завантажити відео	Зона ниже; удержание — скачать видео	Strefa niżej; przytrzymanie — pobierz wideo	Bereich unten; halten — Video herunterladen	Area below; hold to download video
+Вимкнути або увімкнути звук; утримання — голосовий пошук	Выключить или включить звук; удержание — голосовой поиск	Wyłącz lub włącz dźwięk; przytrzymanie — wyszukiwanie głosowe	Ton aus oder an; halten — Sprachsuche	Sound off or on; hold for voice search
+Що грає; утримання — повтор	Что играет; удержание — повтор	Co gra; przytrzymanie — powtarzanie	Was läuft; halten — Wiederholung	What is playing; hold for repeat
+Кінець. Ще раз — 	Конец. Ещё раз — 	Koniec. Jeszcze raz — 	Ende. Noch einmal — 	End. Again for 
+На весь екран, коли телефон повернули боком	На весь экран, когда телефон повернули боком	Pełny ekran po obróceniu telefonu poziomo	Vollbild, wenn das Telefon gedreht wird	Full screen when the phone is turned sideways
+Ховати кнопки на весь екран через	Скрывать кнопки на весь экран через	Ukrywaj przyciski na pełnym ekranie po	Tasten im Vollbild ausblenden nach	Hide the buttons in full screen after
+не ховати	не скрывать	nie ukrywaj	nicht ausblenden	do not hide
+Кнопки керування для скрінрідера	Кнопки управления для экранного чтеца	Przyciski sterowania dla czytnika ekranu	Steuertasten für den Screenreader	Control buttons for the screen reader
+автоматично: на кнопковому телефоні сховані	автоматически: на кнопочном телефоне скрыты	automatycznie: ukryte na telefonie z klawiszami	automatisch: auf Tastentelefonen ausgeblendet	automatic: hidden on keypad phones
+завжди показувати	всегда показывать	zawsze pokazuj	immer anzeigen	always show
+ховати	скрывать	ukrywaj	ausblenden	hide
+Ярлики	Ярлыки	Skróty	Verknüpfungen	Shortcuts
