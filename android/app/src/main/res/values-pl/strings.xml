@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nika Playstream</string>
+    <string name="sc_voice">Wyszukiwanie głosowe</string>
+    <string name="sc_play">Odtwórz lub pauza</string>
+    <string name="sc_back">10 sekund wstecz</string>
+    <string name="sc_fwd">10 sekund do przodu</string>
+    <string name="sc_next">Następny film</string>
+    <string name="sc_prev">Poprzedni film</string>
+    <string name="sc_full">Pełny ekran lub zwiń</string>
+    <string name="sc_pip">Małe okno</string>
+    <string name="sc_repeat">Powtarzanie</string>
+    <string name="sc_info">Co gra</string>
+</resources>

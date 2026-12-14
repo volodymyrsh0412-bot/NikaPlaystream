@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nika Playstream</string>
+    <string name="sc_voice">Voice search</string>
+    <string name="sc_play">Play or pause</string>
+    <string name="sc_back">Back 10 seconds</string>
+    <string name="sc_fwd">Forward 10 seconds</string>
+    <string name="sc_next">Next video</string>
+    <string name="sc_prev">Previous video</string>
+    <string name="sc_full">Full screen or collapse</string>
+    <string name="sc_pip">Small window</string>
+    <string name="sc_repeat">Repeat</string>
+    <string name="sc_info">What is playing</string>
+</resources>
