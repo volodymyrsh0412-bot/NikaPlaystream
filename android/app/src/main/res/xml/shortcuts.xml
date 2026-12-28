@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="voice" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_voice" android:shortcutLongLabel="@string/sc_voice">
+        <intent android:action="ua.nika.playstream.cmd.VOICE"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="play" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_play" android:shortcutLongLabel="@string/sc_play">
+        <intent android:action="ua.nika.playstream.cmd.PLAY"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="back10" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_back" android:shortcutLongLabel="@string/sc_back">
+        <intent android:action="ua.nika.playstream.cmd.BACK10"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="fwd10" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_fwd" android:shortcutLongLabel="@string/sc_fwd">
+        <intent android:action="ua.nika.playstream.cmd.FWD10"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="next" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_next" android:shortcutLongLabel="@string/sc_next">
+        <intent android:action="ua.nika.playstream.cmd.NEXT"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="prev" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_prev" android:shortcutLongLabel="@string/sc_prev">
+        <intent android:action="ua.nika.playstream.cmd.PREV"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="full" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_full" android:shortcutLongLabel="@string/sc_full">
+        <intent android:action="ua.nika.playstream.cmd.FULL"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="pip" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_pip" android:shortcutLongLabel="@string/sc_pip">
+        <intent android:action="ua.nika.playstream.cmd.PIP"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="repeat" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_repeat" android:shortcutLongLabel="@string/sc_repeat">
+        <intent android:action="ua.nika.playstream.cmd.REPEAT"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="info" android:enabled="true" android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_info" android:shortcutLongLabel="@string/sc_info">
+        <intent android:action="ua.nika.playstream.cmd.INFO"
+            android:targetPackage="ua.nika.playstream"
+            android:targetClass="ua.nika.playstream.CommandActivity" />
+    </shortcut>
+</shortcuts>

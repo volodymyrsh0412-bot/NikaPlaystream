@@ -1,0 +1,11 @@
+A lot is new. The main thing is the “Player menu” button at the bottom (on a keypad phone, hold 8).
+Sleep timer: from 15 minutes to 2 hours, or after this video.
+Creators' ads and subscribe reminders are skipped automatically, and the app says what it skipped. You can turn this off.
+Queue: “Play next” and “Add to the queue” in the video menu.
+Full text of a video with search, copying and translation; subtitles on screen or aloud in your language.
+Comments, video chapters, lyrics, approximate number of dislikes.
+Speed for a channel, app volume, skipping silence, smooth transition.
+Hide a channel, a word, Shorts, live streams, watched videos. Subscription groups. A selection for the time you have (“Recommendations” menu).
+Incognito and history pause (Library). Search in history, subscriptions and downloads.
+Downloads: cut out ads, save subtitles, new videos of chosen channels download by themselves.
+Backup, subscriptions from NewPipe, FreeTube and OPML, quiet hours, proxy, a check whether YouTube is blocked.
